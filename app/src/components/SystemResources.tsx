@@ -3,13 +3,28 @@ import { api } from "@/lib/api";
 import type { Resources } from "@/lib/types";
 import { formatBytes } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/Toaster";
+import { Trash2 } from "lucide-react";
 
 const POLL_MS = 3000;
 
 /** Live machine load as compact readouts for the status bar: RAM, CPU, GPU. */
 export function SystemResources() {
+  const t = useT();
   const [data, setData] = useState<Resources | null>(null);
+  const toast = useToast();
+
+  async function freeVram() {
+    try {
+      await api.unloadModels();
+      toast(t("settings.unloaded"), "success");
+    } catch (error) {
+      toast((error as Error).message, "error");
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -36,7 +51,7 @@ export function SystemResources() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex h-full items-center gap-4 px-2 transition-colors hover:bg-white/[0.06] hover:text-foreground data-[state=open]:bg-white/[0.08] data-[state=open]:text-foreground"
+          className="flex h-5 shrink-0 items-center gap-4 rounded-[5px] px-2 transition-colors hover:bg-accent data-[state=open]:bg-accent data-[state=open]:text-card-foreground"
         >
           {data.ram_total_bytes != null && (
             <Readout
@@ -69,24 +84,24 @@ export function SystemResources() {
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent side="top" align="end" sideOffset={6} className="w-80 p-0 text-[13px]">
-        <div className="border-b px-3 py-2.5 font-medium text-foreground">System resources</div>
-        <dl className="divide-y">
+      <PopoverContent side="top" align="end" sideOffset={6} className="w-[340px] max-w-[calc(100vw-24px)] p-0 text-xs">
+        <div className="border-b px-3 py-2.5 font-medium text-foreground">{t("sys.title")}</div>
+        <dl className="space-y-2.5 p-3">
           <Detail
-            label="Memory"
+            label={t("sys.memory")}
             value={ramPct}
             lines={[
               data.ram_total_bytes != null
-                ? `${formatBytes(data.ram_used_bytes)} used of ${formatBytes(data.ram_total_bytes)}`
-                : "Unknown",
+                ? t("sys.memoryUsed", { used: formatBytes(data.ram_used_bytes), total: formatBytes(data.ram_total_bytes) })
+                : t("common.unknown"),
             ]}
           />
           <Detail
             label="CPU"
             value={data.cpu_percent}
             lines={[
-              data.cpu_vendor ?? "Processor",
-              data.cpu_cores ? `${data.cpu_cores} cores` : null,
+              data.cpu_vendor ?? t("sys.processor"),
+              data.cpu_cores ? t("sys.cores", { count: data.cpu_cores }) : null,
             ]}
           />
           <Detail
@@ -95,19 +110,25 @@ export function SystemResources() {
             lines={
               data.gpu_backend
                 ? [
-                    data.gpu_name ?? "Graphics card",
+                    data.gpu_name ?? t("sys.graphicsCard"),
                     data.gpu_mem_total_bytes
-                      ? `${formatBytes(data.gpu_mem_used_bytes)} of ${formatBytes(data.gpu_mem_total_bytes)} video memory used`
+                      ? t("sys.vramUsed", { used: formatBytes(data.gpu_mem_used_bytes), total: formatBytes(data.gpu_mem_total_bytes) })
                       : null,
-                    `Compute: ${data.gpu_backend}`,
+                    t("sys.compute", { backend: data.gpu_backend }),
                   ]
-                : ["No GPU detected — models run on the CPU."]
+                : [t("sys.noGpu")]
             }
           />
         </dl>
-        <p className="border-t px-3 py-2 text-[11px] text-muted-foreground">
-          Updated every {POLL_MS / 1000} s.
-        </p>
+        <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+          <span className="text-[10.5px] text-muted-foreground">
+            {t("sys.updated", { seconds: POLL_MS / 1000 })}
+          </span>
+          <Button size="xs" variant="outline" onClick={() => void freeVram()}>
+            <Trash2 />
+            {t("settings.freeVram")}
+          </Button>
+        </div>
       </PopoverContent>
     </Popover>
   );
@@ -115,6 +136,11 @@ export function SystemResources() {
 
 function pct(used: number | null | undefined, total: number | null | undefined): number | null {
   return used != null && total ? Math.min(100, (used / total) * 100) : null;
+}
+
+function meterColor(value: number): string {
+  if (value > 85) return "bg-coral-red";
+  return value > 68 ? "bg-warning" : "bg-pulse-green";
 }
 
 /** `LABEL  ▬▬▬▭▭  text` — a tiny meter with its number, one status-bar cell. */
@@ -129,20 +155,19 @@ function Readout({
 }) {
   return (
     <div className="flex items-center gap-1.5">
-      <span className="font-medium text-foreground/80">{label}</span>
+      <span className="label-micro">{label}</span>
       {value != null && (
-        <span className="h-1 w-10 overflow-hidden rounded-full bg-white/10">
+        <span className="h-1.5 w-11 overflow-hidden rounded-full bg-ink-800">
           <span
             className={cn(
-              "block h-full rounded-full bg-muted-foreground transition-[width]",
-              value > 90 && "bg-coral-red",
-              value > 75 && value <= 90 && "bg-warning",
+              "block h-full rounded-full transition-[width] duration-300",
+              meterColor(value),
             )}
             style={{ width: `${value}%` }}
           />
         </span>
       )}
-      <span className="tabular-nums">{text}</span>
+      <span className="vc-mono text-[10.5px] text-ink-300">{text}</span>
     </div>
   );
 }
@@ -158,7 +183,7 @@ function Detail({
   lines: (string | null)[];
 }) {
   return (
-    <div className="space-y-1.5 px-3 py-2.5">
+    <div className="vc-well space-y-1.5 rounded-md p-2.5">
       <div className="flex items-baseline justify-between">
         <dt className="font-medium text-foreground">{label}</dt>
         <span className="tabular-nums text-foreground">
@@ -166,12 +191,11 @@ function Detail({
         </span>
       </div>
       {value != null && (
-        <div className="h-1 overflow-hidden rounded-full bg-white/10">
+        <div className="h-1.5 overflow-hidden rounded-full bg-ink-800">
           <div
             className={cn(
-              "h-full rounded-full bg-muted-foreground",
-              value > 90 && "bg-coral-red",
-              value > 75 && value <= 90 && "bg-warning",
+              "h-full rounded-full",
+              meterColor(value),
             )}
             style={{ width: `${value}%` }}
           />

@@ -16,6 +16,8 @@ import { Inspector } from "../editor/components/Inspector";
 import { Transport } from "../editor/components/Transport";
 import { KeyboardShortcuts } from "../editor/components/KeyboardShortcuts";
 import { ProjectDialog } from "../editor/components/ProjectDialog";
+import { useT } from "@/i18n";
+import { cn } from "@/lib/utils";
 
 /* A full local multitrack audio editor: load generated clips and imported
  * audio onto a waveform timeline, arrange/trim/fade them, keep a pinned
@@ -25,7 +27,12 @@ import { ProjectDialog } from "../editor/components/ProjectDialog";
  * recent project and lays out the editor's panels; the real state lives in
  * editor/store.tsx. */
 
+/** Workspace width below which the side panels stop being docked. */
+const NARROW = 1020;
+const DRAWER = "absolute inset-y-0 z-40 shadow-2xl shadow-black/70";
+
 export function EditPage() {
+  const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
   const [summaries, setSummaries] = useState<ProjectSummary[]>([]);
@@ -33,6 +40,25 @@ export function EditPage() {
   const [loading, setLoading] = useState(true);
   const [showProjects, setShowProjects] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+
+  // Media bin + inspector would leave the timeline about 160px at the minimum
+  // window size. Below NARROW the two panels become drawers over the timeline
+  // (one at a time).
+  const [workspace, setWorkspace] = useState<HTMLDivElement | null>(null);
+  const [narrow, setNarrow] = useState(false);
+
+  useEffect(() => {
+    if (!workspace) return;
+    const observer = new ResizeObserver(([entry]) => setNarrow(entry.contentRect.width < NARROW));
+    observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [workspace]);
+
+  useEffect(() => {
+    setMediaOpen(!narrow);
+    setInspectorOpen(!narrow);
+  }, [narrow]);
 
   const refreshList = useCallback(async () => {
     try {
@@ -50,7 +76,7 @@ export function EditPage() {
       if (list.length > 0) {
         setProject(await api.getProject(list[0].id));
       } else {
-        setProject(await api.createProject("Untitled project", emptyProject()));
+        setProject(await api.createProject(t("editor.untitled"), emptyProject()));
       }
     } catch (error) {
       toast((error as Error).message, "error");
@@ -80,7 +106,7 @@ export function EditPage() {
   async function newProject() {
     setLoading(true);
     try {
-      const created = await api.createProject("Untitled project", emptyProject());
+      const created = await api.createProject(t("editor.untitled"), emptyProject());
       setProject(created);
       await refreshList();
     } catch (error) {
@@ -93,9 +119,9 @@ export function EditPage() {
   async function deleteProjectById(id: string) {
     const target = summaries.find((s) => s.id === id);
     const ok = await confirm({
-      title: `Delete “${target?.name ?? "this project"}”?`,
-      description: "The project is removed. Its rendered exports are kept.",
-      confirmLabel: "Delete project",
+      title: t("editor.deleteProject.title", { name: target?.name ?? t("editor.thisProject") }),
+      description: t("editor.deleteProject.body"),
+      confirmLabel: t("editor.deleteProject.confirm"),
       destructive: true,
     });
     if (!ok) return;
@@ -111,7 +137,7 @@ export function EditPage() {
   if (loading || !project) {
     return (
       <div className="flex h-full items-center justify-center gap-2 text-muted-foreground">
-        <SpinnerIcon /> Loading editor…
+        <SpinnerIcon /> {t("editor.loading")}
       </div>
     );
   }
@@ -130,12 +156,21 @@ export function EditPage() {
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
               <Toolbar
                 onOpenProjects={() => setShowProjects(true)}
+                compact={narrow}
                 mediaOpen={mediaOpen}
-                onToggleMedia={() => setMediaOpen((v) => !v)}
+                onToggleMedia={() => {
+                  setMediaOpen((v) => !v);
+                  if (narrow) setInspectorOpen(false);
+                }}
+                inspectorOpen={inspectorOpen}
+                onToggleInspector={() => {
+                  setInspectorOpen((v) => !v);
+                  if (narrow) setMediaOpen(false);
+                }}
               />
-              <div className="flex min-h-0 flex-1">
+              <div ref={setWorkspace} className="relative flex min-h-0 flex-1">
                 {mediaOpen && (
-                  <div className="w-64 shrink-0">
+                  <div className={cn("w-64 shrink-0", narrow && DRAWER, narrow && "left-0")}>
                     <MediaBin />
                   </div>
                 )}
@@ -143,9 +178,11 @@ export function EditPage() {
                   <Timeline />
                   <TransportBar />
                 </div>
-                <div className="w-80 shrink-0">
-                  <Inspector />
-                </div>
+                {inspectorOpen && (
+                  <div className={cn("w-80 shrink-0", narrow && DRAWER, narrow && "right-0 bg-background")}>
+                    <Inspector />
+                  </div>
+                )}
               </div>
             </div>
           </EngineProvider>

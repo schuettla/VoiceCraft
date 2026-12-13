@@ -10,6 +10,9 @@ import type { Preferences } from "./types";
  * on each one would put a request behind every click for a value that changes
  * about twice a year.
  */
+/** Languages the speech engines can speak (not the interface languages). */
+export const SPEECH_LANGUAGES = ["en", "es", "fr", "it", "pt", "ja", "zh"] as const;
+
 export const DEFAULT_PREFERENCES: Preferences = {
   default_engine: "qwen",
   default_language: "en",

@@ -5,6 +5,8 @@ import { useEditor } from "../store";
 import { useMedia } from "../MediaContext";
 import * as ops from "../ops";
 import { Waveform } from "./Waveform";
+import { TRACK_COLOR } from "../constants";
+import { useT } from "@/i18n";
 
 const EDGE_PX = 8;
 const SNAP_PX = 8;
@@ -32,6 +34,7 @@ export function ClipView({
   /** Client X -> timeline time (0 = start of the intro); used by the razor tool. */
   pixelToTime: (clientX: number) => number;
 }) {
+  const t = useT();
   const editor = useEditor();
   const media = useMedia();
   const dragRef = useRef<{
@@ -44,6 +47,8 @@ export function ClipView({
   const source = media.byKey.get(ops.sourceKey(clip.source));
   const sourceDuration = source?.duration ?? 0;
   const outPoint = clip.out_point ?? sourceDuration;
+  const kind = editor.state.data.tracks.find((track) => track.id === clip.track_id)?.kind ?? "other";
+  const color = TRACK_COLOR[kind];
 
   /** Other clips' edges + the playhead + markers, in body time, on `trackId` —
    * used to snap a drag/trim to a nearby edge. */
@@ -137,16 +142,22 @@ export function ClipView({
   return (
     <div
       className={cx(
-        "group absolute top-1 overflow-hidden rounded-md border select-none",
-        selected ? "z-10 border-primary ring-1 ring-primary" : "border-ink-600 hover:border-ink-500",
-        clip.muted ? "opacity-40" : "bg-ink-800",
+        "group absolute top-1 overflow-hidden rounded-md border shadow-[inset_0_1px_0_var(--vc-bevel)] select-none hover:brightness-110",
+        selected && "z-10 ring-1 ring-card-foreground",
+        clip.muted && "opacity-40",
         editor.state.tool === "razor" && "cursor-[crosshair]",
       )}
-      style={{ left, width: Math.max(4, width), height }}
+      style={{
+        left,
+        width: Math.max(4, width),
+        height,
+        borderColor: selected ? "var(--card-foreground)" : `color-mix(in srgb, ${color} 55%, var(--border))`,
+        backgroundColor: `color-mix(in srgb, ${color} 14%, var(--color-ink-850))`,
+      }}
       onMouseDown={(e) => beginDrag("move", e)}
-      title={source?.title ?? "missing source"}
+      title={source?.title ?? t("clipView.missing")}
     >
-      <Waveform source={clip.source} inPoint={clip.in_point} outPoint={outPoint} />
+      <Waveform source={clip.source} inPoint={clip.in_point} outPoint={outPoint} color={color} />
 
       {/* silence-removal preview, before the cut is applied */}
       {preview?.ranges.map(([start, end], i) => (
@@ -171,8 +182,8 @@ export function ClipView({
         />
       )}
 
-      <div className="pointer-events-none absolute inset-x-1.5 top-0.5 truncate text-[10px] text-ink-100/90">
-        {source?.title ?? "missing source"}
+      <div className="pointer-events-none absolute inset-x-1.5 top-0.5 truncate text-[10px] font-medium text-ink-100">
+        {source?.title ?? t("clipView.missing")}
       </div>
 
       {/* trim handles */}

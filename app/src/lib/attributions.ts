@@ -7,10 +7,12 @@
  * backend/tests/test_audio.py fails if a catalog license link is missing here.
  */
 
+import type { MessageKey } from "@/i18n";
+
 export type Attribution = {
   name: string;
-  /** What it is used for in the app. */
-  role: string;
+  /** What it is used for in the app (a message key). */
+  role: MessageKey;
   /** Credit line the authors ask for, when they ask for one. */
   credit?: string;
   license: string;
@@ -24,21 +26,21 @@ const APACHE_2 = "https://www.apache.org/licenses/LICENSE-2.0";
 export const ATTRIBUTIONS: Attribution[] = [
   {
     name: "Qwen3-TTS",
-    role: "Speech with voice cloning",
+    role: "role.qwen",
     license: "Apache 2.0",
     licenseUrl: APACHE_2,
     sourceUrl: "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base",
   },
   {
     name: "Kokoro",
-    role: "Speech with preset voices",
+    role: "role.kokoro",
     license: "Apache 2.0",
     licenseUrl: APACHE_2,
     sourceUrl: "https://huggingface.co/hexgrad/Kokoro-82M",
   },
   {
     name: "KittenTTS 2",
-    role: "Speech with cloning and preset voices",
+    role: "role.kitten",
     credit: "Powered by KittenML",
     license: "Stellon Labs Community License",
     licenseUrl: "https://huggingface.co/KittenML/kitten-tts-2/blob/main/LICENSE.md",
@@ -46,21 +48,21 @@ export const ATTRIBUTIONS: Attribution[] = [
   },
   {
     name: "ACE-Step 1.5",
-    role: "Music generation",
+    role: "role.music",
     license: "MIT",
     licenseUrl: "https://huggingface.co/ACE-Step/Ace-Step1.5",
     sourceUrl: "https://huggingface.co/ACE-Step/Ace-Step1.5",
   },
   {
     name: "MOSS-SoundEffect v2",
-    role: "Sound effects",
+    role: "role.sfx",
     license: "Apache 2.0",
     licenseUrl: APACHE_2,
     sourceUrl: "https://huggingface.co/OpenMOSS-Team/MOSS-SoundEffect-v2.0",
   },
   {
     name: "Stable Audio 3 Small — music",
-    role: "Lite music generation (gated download)",
+    role: "role.sa3Small",
     credit: "Powered by Stability AI",
     license: "Stability AI Community License",
     licenseUrl: "https://stability.ai/license",
@@ -68,14 +70,14 @@ export const ATTRIBUTIONS: Attribution[] = [
   },
   {
     name: "Stable Audio 3 Medium — music",
-    role: "Larger music model for RTX 30 series and newer (gated download)",
+    role: "role.sa3Medium",
     license: "Stability AI Community License",
     licenseUrl: "https://stability.ai/license",
     sourceUrl: "https://huggingface.co/stabilityai/stable-audio-3-medium",
   },
   {
     name: "Stable Audio 3 Small — sound effects",
-    role: "Lite sound-effect generation (gated download)",
+    role: "role.sa3Sfx",
     license: "Stability AI Community License",
     licenseUrl: "https://stability.ai/license",
     sourceUrl: "https://huggingface.co/stabilityai/stable-audio-3-small-sfx",

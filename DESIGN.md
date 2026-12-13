@@ -1,11 +1,27 @@
 # VoiceCraft — Design System
-> a quiet studio instrument with one Fern-green signal light, built on shadcn/ui
 
-**Theme:** dark only (`<html class="dark">`; semantic tokens live on `:root`)
+> a tactile studio instrument with three selectable colour schemas, built on shadcn/ui
 
-VoiceCraft is a near-black (#08090a) desktop studio with paper-white type and one soft **Fern green** (#86d38f) used as a functional flashlight — the primary action, the active nav item, the thing currently playing, and "ready". Fern is calm rather than neon: it reads as a studio meter's "signal present" light, and it is the only chromatic colour that means "act here" or "all good".
+**Themes:** six dark schemas and four light ones live on `[data-theme]` and are picked in **Settings → General**. **Phosphor Lab is the default.**
 
-The *structure* is a desktop app shell: a left sidebar, pages with a fixed toolbar, and a status bar at the bottom of the window. **There are no card boxes.** Sections are separated by whitespace and hairline borders; lists are divider rows; forms that don't belong to the page open in a Sheet. Components come from **shadcn/ui** (new-york, Tailwind v4, Radix, lucide icons), re-themed onto the tokens below.
+VoiceCraft is a desktop audio studio. The v2 design uses one token contract, one spacing rhythm and one component language; the theme only swaps colour, typeface and corner radius. The identity comes from dense studio surfaces, recessed wells, mono metadata and a single functional accent per schema.
+
+| Schema | Character | Primary | Surface | Type |
+|--------|-----------|---------|---------|------|
+| **Phosphor Lab** (default) | Swiss precision, flat hairline geometry, technical grid | signal lime `#9be858` | carbon `#090b0d` | IBM Plex Sans + JetBrains Mono, `0.2rem` radius |
+| **Amber Console** | Warm obsidian graphite, tactile wells, top-edge bevels | phosphor amber `#e89b3c` | `#0d0c0b` | Plus Jakarta Sans + JetBrains Mono, `0.45rem` radius |
+| **Nocturne Tape** | Midnight broadcast darkroom, luminous coral | coral-vermilion `#ff6b4a` | slate-indigo `#0b0d14` | Plus Jakarta Sans + JetBrains Mono, `0.625rem` radius |
+| **Mono Light** | Vercel-flavoured white studio: black action, grey hairlines, no hue | ink `#000000` | paper `#ffffff` | Plus Jakarta Sans + JetBrains Mono, `0.5rem` radius |
+| **Paper Light** | GitHub-flavoured daylight: soft grey canvas, ink-blue action | ink blue `#0969da` | paper `#ffffff` | IBM Plex Sans + JetBrains Mono, `0.375rem` radius |
+| **Blueprint** | Engineer's drawing: deep navy sheet, cyan ink, white grid | cyan `#4cc9f0` | navy `#071426` | IBM Plex Sans + JetBrains Mono, `0.15rem` radius |
+| **Tape Deck** | Reel-to-reel in daylight: warm cream, oxide red, chunky bevels | oxide red `#c1440e` | cream `#f4efe6` | Plus Jakarta Sans + JetBrains Mono, `0.55rem` radius |
+| **Moss** | Near-black green, warm off-white, muted sage | sage `#a3c585` | `#0b1210` | IBM Plex Sans + JetBrains Mono, `0.35rem` radius |
+| **High Contrast** | Accessibility schema as a printed poster: white sheet in a black frame (sidebar, status bar), signal-yellow selection, hard offset shadows, 3px focus ring | ink `#000000` + yellow `#ffd500` | paper `#ffffff` | Plus Jakarta Sans + JetBrains Mono, `0.1rem` radius |
+| **Terminal** | Black glass, phosphor green, all-mono CRT: scanlines, bloom, `>` prompt with caret, reverse-video selection, corner-bracket rows | phosphor `#3dff7a` | `#050805` | JetBrains Mono throughout, `0.05rem` radius |
+
+The interface never hardcodes a schema colour. Every surface, border, accent and track kind reads a semantic token, so every theme is always fully working — including the light ones: they invert the ink ramp, set `color-scheme: light` and drop the `.dark` class so shadcn's light defaults apply.
+
+High Contrast and Terminal also carry theme-scoped rules in the last section of `index.css`. Those rules hook onto `data-slot` attributes (`page-title`, `segmented`, `statusbar`, `track-row`, `peaks`, `voice-avatar`, plus shadcn's own), so keep the attributes when editing those components.
 
 ## Stack
 
@@ -13,75 +29,75 @@ The *structure* is a desktop app shell: a left sidebar, pages with a fixed toolb
 - shadcn/ui components in `app/src/components/ui/` (config: `app/components.json`, alias `@/` → `app/src/`)
 - `lucide-react` for icons; `sonner` for toasts; `cmdk`/`radix-ui` underneath
 - Tauri shell; the backend is FastAPI on `127.0.0.1:17610`
+- Fonts are bundled woff2 files (`app/src/assets/fonts/`, SIL OFL); no remote assets
 
-## Tokens — Colors
+## Theme selection
 
-Raw palette (unchanged). Defined in `@theme` as `--color-ink-*` etc., still used by the custom timeline editor.
+- `app/src/lib/theme.ts` owns the value: `THEMES = ["phosphor", "amber", "nocturne", "mono", "paper", "blueprint", "tape", "moss", "contrast", "terminal"]`, `DEFAULT_THEME = "phosphor"`, storage key `voicecraft.theme`. `LIGHT_THEMES` lists the paper schemas (`mono`, `paper`, `tape`, `contrast`).
+- The choice is per device (localStorage), like the interface language. It must work before the backend is up.
+- `app/public/theme-init.js` reads the stored value and sets `data-theme` on `<html>` **before first paint**; for `mono` / `paper` it also removes the `dark` class. It is an external file because the Tauri CSP allows same-origin scripts only.
+- `main.tsx` calls `initTheme()` before React renders; components subscribe with `useTheme()`.
+- `index.html` ships `data-theme="phosphor"` and `class="dark"` as the pre-JS fallback.
+- The picker lives in **Settings → General** (`ThemePicker` in `pages/Settings.tsx`) and shows a live colour preview per schema.
 
-| Name | Value | Token | Role |
-|------|-------|-------|------|
-| Void | `#08090a` | `ink-950` | Page canvas |
-| Carbon | `#0f1011` | `ink-900` | Elevated bars (top bar, dock, toolbar) |
-| Obsidian | `#161718` | `ink-800` | Muted / secondary fills |
-| Graphite | `#23252a` | `ink-700` | Hairline borders, dividers |
-| Smoke | `#383b3f` | `ink-600` | Higher-contrast hairlines |
-| Fog | `#8a8f98` | `ink-400` | Muted text, placeholders, icons |
-| Mist | `#d0d6e0` | `ink-200` | Body text |
-| Bone | `#e5e5e6` | `ink-100` | Near-white fills |
-| Paper | `#ffffff` | — | Headings, max-contrast emphasis |
-| Fern | `#86d38f` | `primary` | The one action colour |
-| Fern (success) | `#86d38f` | `pulse-green` | Success / "ready" / "in use" — deliberately the same as `primary` |
-| Coral Red | `#eb5757` | `coral-red` / `destructive` | Errors, destructive actions |
-| Warning | `#e2b93b` | `warning` | Caution text and notices |
-| Signal Teal | `#02b8cc` | `signal-teal` | Intro / outro accents in the editor |
-| Iris Violet / Lavender | `#6366f1` / `#8b5cf6` | — | Reserved for tags |
+## Tokens — shared contract
 
-### shadcn semantic tokens
+Every schema defines the same variables in `app/src/index.css`. The shadcn semantic tokens are mapped through `@theme inline`, so utilities such as `bg-card`, `text-muted-foreground` and `border` switch automatically.
 
-Components consume these, never the raw palette. **Note: `accent` is shadcn's neutral hover surface, not Fern — Fern is `primary`.**
+| Token | Phosphor Lab | Amber Console | Nocturne Tape |
+|-------|--------------|---------------|---------------|
+| `background` | `#090b0d` | `#0d0c0b` | `#0b0d14` |
+| `foreground` | `#d8dee6` | `#e6e1d9` | `#dfe3ef` |
+| `card` | `#101317` | `#141311` | `#121520` |
+| `popover` | `#14181d` | `#1a1816` | `#181c2a` |
+| `primary` | `#9be858` | `#e89b3c` | `#ff6b4a` |
+| `primary-foreground` | `#091104` | `#120d06` | `#140805` |
+| `secondary` | `#171b21` | `#1d1b18` | `#1b2030` |
+| `muted-foreground` | `#828d9b` | `#968e82` | `#8b93ab` |
+| `accent` | `#1d232b` | `#24211d` | `#22283b` |
+| `destructive` | `#f05454` | `#e05a4f` | `#f45b69` |
+| `border` | `#222831` | `#282420` | `#252b3f` |
+| `input` | `#2c3440` | `#342f2a` | `#313952` |
+| `ring` | `#9be858` | `#e89b3c` | `#ff6b4a` |
+| `radius` | `0.2rem` | `0.45rem` | `0.625rem` |
 
-| Token | Value | Use |
-|-------|-------|-----|
-| `background` | `#08090a` | Canvas |
-| `foreground` | `#d0d6e0` | Body text |
-| `card` / `card-foreground` | `#0f1011` / `#e5e5e6` | Top bar, player dock, editor toolbar, media bin |
-| `popover` | `#131415` | Menus, selects, tooltips, dialogs |
-| `primary` / `primary-foreground` | `#86d38f` / `#08090a` | Primary button, active nav, focus ring, current track |
-| `secondary`, `muted` | `#161718` | Quiet fills |
-| `muted-foreground` | `#8a8f98` | Secondary text |
-| `accent` / `accent-foreground` | `#1a1b1e` / `#ffffff` | Hover / selected row surface |
-| `destructive` | `#eb5757` | Destructive |
-| `border` | `#23252a` | Every hairline |
-| `input` | `#2f3237` | Control borders |
-| `ring` | `#86d38f` | Focus ring |
-| `sidebar*` | `#0b0c0d` bg, `#a9aeb7` text, `#17181a` hover | Sidebar surfaces |
+Each schema also supplies `--sidebar*`, the ink ramp (`--color-ink-950…100`), status colours (`--color-pulse-green`, `--color-warning`, `--color-coral-red`, `--color-signal-teal`, `--color-lavender`), track kinds (`--track-voice/music/sfx/generic`) and elevation (`--surface-well`, `--surface-raised`, `--bevel-top`, `--bevel-well`, `--shadow-popover`, `--shadow-cta`).
 
-## Tokens — Typography
+**Do not treat `primary` as "success".** Success / ready / installed is `--color-pulse-green` (a green in every schema); `primary` is the action colour and changes per theme. Teal and lavender are track / category accents.
 
-**Inter Variable** for everything (fallback: system-ui), `font-feature-settings: "cv01" on, "ss03" on, "zero" on`, base **14px**, tracking `-0.011em` (headings `-0.022em`). Monospace (Berkeley Mono → JetBrains Mono → ui-monospace) is for timecodes, paths and IDs only.
+## Tokens — typography
 
-| Role | Size / weight |
-|------|---------------|
-| Page title (`PageHeader`) | 20px / 600 |
-| Section title (`Section`) | 14px / 500 |
-| Body, controls | 14px / 400 |
-| Script textarea | 15px / 400, relaxed leading |
-| Secondary / metadata | 12–13px / 400, `muted-foreground` |
-| Micro labels | 10–11px, uppercase, wide tracking |
+| Role | Spec |
+|------|------|
+| Body, controls | 13px / 400, `--font-sans` |
+| Page title (`PageHeader`) | 14px / 600, `--font-sans`, `vc-heading` |
+| Section / eyebrow (`Section`, nav groups, dense metadata) | 10px / 600, uppercase, `--label-tracking`, `vc-micro` |
+| Setting label | 13px / 500 |
+| Secondary / metadata | 11–12px / 400, `muted-foreground` |
+| Technical values, timecodes, paths | `vc-mono`: JetBrains Mono, tabular-nums |
+| Script textarea | 13.5px / 400, relaxed leading |
 
-Weights stay in the 400–600 band; nothing is bold (700+).
+`--font-sans` is **IBM Plex Sans** in Phosphor Lab and **Plus Jakarta Sans** in Amber Console / Nocturne Tape. `--font-display` is an alias of the theme's sans; v2 has no separate display face. Weights stay in the 400–600 band; nothing above 600.
 
-## Tokens — Spacing & Shapes
+## Tokens — spacing, shape and elevation
 
-Base unit 4px. `--radius: 0.5rem` → `sm 4px`, `md 6px` (controls), `lg 8px`, `xl 12px` (dialogs, sheets). Pills (`9999px`) are for play buttons and status chips only.
+Base unit 4px. Radius follows the schema (`0.2rem`, `0.45rem`, `0.625rem`); the Tailwind scale is `xs 0.5×`, `sm 0.75×`, `md 1×`, `lg 1.35×`, `xl 1.8×`.
 
-Elevation is **hairlines, not shadows**: surfaces step up `background → card → popover`, and edges are `1px border`. Overlays (dialog, sheet, popover) use the shadcn default shadow; nothing in the page body does.
+Surface vocabulary:
+
+- `.vc-panel` — `card` fill + 1px `border`; the standard dense panel.
+- `.vc-well` — recessed `surface-well` fill with `--bevel-well`; inputs, script wells, fader troughs.
+- `.vc-raised` — `surface-raised` fill with `--bevel-top`; player dock, empty-state tile, selected rows.
+- `.vc-popover` — `popover` fill, border and `--shadow-popover`; menus, dialogs, sheets.
+- `.vc-cta` — accent glow for the one primary action (`--shadow-cta`); none in Phosphor Lab.
+
+Phosphor Lab is intentionally flat: bevels and CTA glow are `none`. Amber Console and Nocturne Tape use subtle top highlights and inset wells. Pills are reserved for play buttons; status chips are small `rounded-sm` badges.
 
 ## App shell
 
 ```
 ┌────────────┬──────────────────────────────────────────────┐
-│ VoiceCraft ▣│ Page  one-line hint     [actions] │ ─  ▢  ✕ │  ← top row = title bar (h-11)
+│ VoiceCraft ▣│ Page  one-line hint     [actions] │ ─  ▢  ✕ │  ← top row = title bar (h-12)
 ├────────────┼──────────────────────────────────────────────┤
 │ CREATE     │                                              │
 │  Generate  │   page content, full width, scrolls          │
@@ -92,106 +108,121 @@ Elevation is **hairlines, not shadows**: surfaces step up `background → card �
 │ SYSTEM     ├──────────────────────────────────────────────┤
 │  Models    │ ▶ now playing   0:12 ━━━●━━━━  0:42       ✕  │  ← player dock (in flow)
 │  Settings  ├──────────────────────────────────────────────┤
-│  Setup     │ ● 2 setup issues       RAM ▬▬  CPU ▬▬  GPU ▬▬ │  ← status bar (h-6)
+│  Setup     │ ● 2 setup issues       RAM ▬▬  CPU ▬▬  GPU ▬▬ │  ← status bar (h-7)
 └────────────┴──────────────────────────────────────────────┘
 ```
 
-- **Title bar.** On Windows the window is undecorated (`src-tauri/tauri.windows.conf.json`) and the app's top row *is* the title bar: the sidebar header and the page bar are drag regions (`data-tauri-drag-region`; text inside is `pointer-events-none` so it drags too), and `WindowControls` draws the minimise / maximise / close buttons with the system Segoe caption glyphs. macOS and Linux keep native chrome (`customTitleBar()` in `lib/tauri.ts`). Screens outside the shell (start-up, engine setup) use `BareTitleBar`.
-- **Sidebar** (`AppSidebar`, shadcn `Sidebar`, 14rem, collapses to an icon rail with the header button or `Ctrl+B`): three nav groups; "Engine setup" (Tauri only) is the last item of System. Its header is the same height as the top row so the hairlines line up.
-- **Page bar** (`PageHeader`): title, one-line hint, optional inline controls and actions. It is portalled into the top row (`PageBarSlot`), so pages never draw their own header strip and content scrolls below it.
-- **Status bar** (`StatusBar`): backend / engine state on the left (`EngineStatus`, engine ids shown by display name; several problems collapse into "N setup issues"), live RAM / CPU / GPU readouts on the right (`SystemResources`, polled every 3 s from `GET /api/settings/resources`). Each side is a button that opens a details popover above it: every issue with what it means and a fix action (Open Models / Run engine setup) plus each engine's state; or memory, CPU and GPU in full.
-- **Player dock** (`PlayerDock`): one shared `<audio>` element above the status bar. Appears only while a track is loaded.
-- **Full-bleed views** (`FULL_BLEED` in `App.tsx`) lay out their own panes: Generate (form pane beside results, stacked below `lg`), Settings (category list beside the selected category, remembered; the category content keeps `max-w-3xl`), Editor (one fixed-height tool strip, then media bin / timeline / inspector flush, separated by hairlines — no floating cards). Other pages scroll as one full-width column.
-- **Desktop behaviour** (`use-desktop-behavior.ts`): `Ctrl/⌘ 1…6` switches view in sidebar order and `Ctrl/⌘ ,` opens Settings. In the packaged app only, the browser context menu, reload, page zoom and view-source keys are disabled. Buttons use the arrow cursor (only real links get the hand).
+- **Title bar.** On Windows the window is undecorated and the app's top row *is* the title bar; the sidebar header and page bar are drag regions, and `WindowControls` draws native Segoe caption glyphs. macOS/Linux keep native chrome. Outside the shell (boot, setup) `BareTitleBar` is used.
+- **Sidebar** (`AppSidebar`, 14rem, collapses to an icon rail): three groups with micro labels; the active item has a 2.5px primary rail and `sidebar-accent` fill. Brand is the outlined `BrandMark` tile. "Engine setup" (Tauri only) sits in System. The footer carries the local-only badge on a well.
+- **Page bar** (`PageHeader`): title, optional one-line hint (hidden below `xl`), inline controls, actions. It portals into the top row; content scrolls beneath it.
+- **Status bar** (`StatusBar`): engine/backend state left, live RAM/CPU/GPU right, each opening a details popover; `bg-ink-950`.
+- **Player dock** (`PlayerDock`): one shared `<audio>` above the status bar, `h-13`, `vc-raised`, circular primary play button with `vc-cta`.
+- **Full-bleed views** (`FULL_BLEED`): Generate, Library, Settings, Editor. Others scroll as one column.
 
 ## Page patterns
 
-- **`PageHeader`** — the page bar in the window's top row: title, one-line hint, actions on the right. No box.
-- **`Section`** — title + description + actions, then content. Separated from the next section by whitespace or a `Separator`, never a border box.
-- **Lists** — `divide-y border-y` rows (`TrackRow`, model rows, directory rows). Row hover is `bg-accent/40`. Expandable detail uses `Collapsible`.
-- **Settings** — `SettingRow` (label + help left, control right) in a divided list.
-- **Create/edit forms** that aren't the page's main job open in a `Sheet` (e.g. New profile). The main task of a page (e.g. the Generate script) is inline.
-- **Empty states** — quiet centred text (`Empty`), no dashed boxes.
-- **Confirmations** — `useConfirm()` (shadcn `AlertDialog`); never `window.confirm` / `window.prompt`.
-- **Feedback** — `useToast()` (sonner) for results, `Notice` (shadcn `Alert`) for inline advisories.
+- **`PageHeader`** — title + short hint + actions in the window's top row; a page's primary switch (Generate modes, Library tabs) sits inline right after the title.
+- **`Section`** — a micro eyebrow, optional description, then content. No box unless the section is a settings list.
+- **Generate** — two panes: a 440px desk (`bg-card/45`, scrolls, pinned format + Generate dock at the bottom) and a `vc-studio-grid` session deck. The voice is a `VoiceAvatar` card that opens a popover list; the model is one card with state dot, size, summary and licence chips.
+- **Library** — a segmented tab bar with counts in the header, one compact filter bar (`bg-card/40`, h-7 controls), an optional status chip strip, then flush `divide-y` rows (`h-10`) grouped under sticky `h-8` headers. Details expand inline into a `vc-well` block.
+- **Settings** — category rail + one category pane; each category is a pane heading (`text-base` + one-line context) over one `rounded-lg border bg-card` group of `SettingRow`s.
+- **Profiles** — raised voice cards: `VoiceAvatar` with a reference-sample play button, name + state badge, mono meta, a state explanation line (re-clone / retry), and Test / Delete on the right.
+- **Models** — a storage card and a Hugging Face card side by side, a licence-tier legend, then one card per category holding its engine rows and expandable model rows.
+- **Editor** — page bar with a `Projects` switcher, the editable project name, the save state and `Export`; a `h-10` tool strip (media, undo/redo, add track, remove silence, delete clip / range / ripple, insert silence, loudness, inspector); then the timeline: a controls strip (razor, snap, loop, intro/outro, zoom + px/s + total), a sticky ruler row whose left cell is the `TRACKS` bar with `Add marker (M)`, a pinned `172px` track-header column (name + M/S/delete, fader with dB, ducking switch + target), lanes at `88px` per track with clips, markers, loop/range overlays and a diamond-capped playhead. The media bin (`256px`) and inspector (`320px`) dock when the workspace is wide and become drawers below `1020px`.
+- **Lists** — `TrackRow` is the session card (square play, kind glyph, meta line, inline waveform, indeterminate bar); Library rows are denser and flush.
+- **Badges** — `Badge` is a compact `rounded-sm` chip (10.5px / 500), tones `neutral`, `good`, `warn`, `bad`, `busy`, `teal`, `lavender`; `dot` / `pulse` for live state.
+- **Empty states** — centred raised tile (an icon, or the app's waveform) with a dashed outline, a short title and one next step. No dashed page-level box.
+- **Forms** — main task inline (Generate script); secondary create/edit flows in a `Sheet`.
+- **Confirmations** — `useConfirm()` (AlertDialog); never `window.confirm`.
+- **Feedback** — `useToast()` for results, `Notice` for inline advisories (`info`, `warn`, `bad`, `good`, `privacy`).
 
 ## Components
 
 shadcn primitives in use: `alert`, `alert-dialog`, `badge`, `button`, `checkbox`, `collapsible`, `command`, `dialog`, `dropdown-menu`, `input`, `label`, `popover`, `progress`, `scroll-area`, `select`, `separator`, `sheet`, `sidebar`, `skeleton`, `slider`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `toggle`, `toggle-group`, `tooltip`.
 
-Thin app-level compositions live in `app/src/components/common.tsx` — use these rather than re-styling primitives:
+App-level compositions in `app/src/components/common.tsx`:
 
 | Component | What it is |
 |-----------|------------|
 | `PageHeader`, `Section`, `SettingRow` | Layout blocks above |
-| `Field` | `Label` + control + hint |
-| `OptionSelect` | shadcn `Select` driven by an `options` array (replaces native `<select>`) |
-| `Segmented` | `ToggleGroup` (single, can't be emptied) |
-| `IconButton` | Ghost icon `Button` with a `Tooltip` (`icon-sm`, or `icon-xs` in dense toolbars) |
-| `Badge` | Quiet chip; tone (`good`/`warn`/`bad`/`busy`) is carried by text colour only |
-| `StatusDot`, `Notice`, `Empty` | Status dot, inline alert, empty state |
+| `Field` | Label (11.5px, `ink-200`) + control + optional mono `meta` + hint |
+| `OptionSelect` | shadcn `Select` driven by an `options` array |
+| `Segmented` | Recessed rail of buttons on `--surface-well`, active on `secondary`; optional icon and count badge |
+| `IconButton` | Ghost icon `Button` with tooltip; `active` uses `--primary-soft` |
+| `Badge`, `StatusDot`, `Notice`, `Empty` | Status chip, dot, inline alert (five tones), empty state (takes an `icon`) |
 
-Other shared pieces: `TrackRow` (play · title/meta · actions), `Dialog` (shadcn dialog behind the old editor-dialog API), `Confirm`, `Toaster`, `SystemResources`, `EngineStatus`, `icons.tsx` (lucide, 16px default).
+Other shared pieces: `TrackRow`, `VoiceAvatar`, `Voiceprint`, `Dialog`, `Confirm`, `Toaster`, `SystemResources`, `EngineStatus`, `icons.tsx`.
 
 ### Buttons
-- **Primary** (`variant="default"`): Fern fill, `#08090a` text. **One per view** — Generate, New profile, Export, Save.
-- **Outline**: secondary actions. **Ghost**: toolbar text actions and row actions. **Destructive actions** are outline with `text-coral-red`, or `destructive` inside a confirm.
-- Radius 6px; play buttons are circular (`rounded-full`) and turn Fern when they are the current track.
+
+- **Primary** (`variant="default"`): `primary` fill, `primary-foreground` text. One per view — Generate, New profile, Export, Save.
+- **Outline / Secondary**: bordered `secondary` fill. **Ghost**: toolbars and row actions. **Destructive**: `destructive` text/border, or the destructive variant inside a confirm.
+- Radius comes from `--radius`; play buttons are circular and use the track colour / primary.
 
 ### Inputs
-shadcn `Input`/`Textarea`/`Select`: transparent fill, `input` border, Fern focus ring. Sliders are Fern on a `muted` track.
+
+`Input`, `Textarea`, `Select` use `secondary` fill + `input` border, primary border on focus. Native range faders use `.vc-slider`: a thin ink rail, foreground thumb with primary ring; Phosphor Lab uses a square lime thumb.
 
 ## Do's and Don'ts
 
 ### Do
-- Keep surfaces flat: separate with whitespace and `border` hairlines.
-- Use Fern only for the primary action, the active nav item, focus, the currently playing track, and success / "ready" states.
-- Use semantic tokens (`bg-card`, `text-muted-foreground`, `border`) in new UI; raw `ink-*` is for the timeline internals.
-- Use `PageHeader` + `Section` for every new page, and add it to `NAV_GROUPS` in `AppSidebar.tsx`.
-- Reach for an existing shadcn component (`npx shadcn@latest add <name>` from `app/`) before writing a custom control.
+- Use semantic tokens (`bg-card`, `text-muted-foreground`, `border`, `--primary-soft`) in new UI; raw `ink-*` only for timeline internals.
+- Check every new surface in **all three themes**; a hardcoded colour breaks the selector.
+- Use `PageHeader` + `Section` for every new page, and add it to `NAV_GROUPS`.
+- Use `vc-micro` for eyebrows and nav groups, `vc-mono` for technical values.
+- Reach for an existing shadcn component before writing a custom control.
 - Run confirmations through `useConfirm()` and results through `useToast()`.
+- Put new user-visible text in `app/src/i18n/messages/` in all five languages.
 
 ### Don't
-- Don't wrap page content in bordered/rounded "card" boxes or put a card inside a card.
-- Don't add a second chromatic accent as an action colour, and don't introduce a second green for success.
-- Don't use bold (700+) weights or decorative gradients.
-- Don't use shadows to separate page content from the canvas.
+- Don't hardcode a theme's hex value in a component; use the token.
+- Don't use `primary` for success — use `pulse-green`.
+- Don't make Phosphor Lab rounded or Amber Console razor-flat; radius and elevation belong to the schema.
+- Don't wrap page content in floating cards or put a card inside a card.
+- Don't use remote fonts, images or stylesheets; the app must work offline.
 - Don't use native `<select>`, `window.confirm` or `window.prompt`.
-- Don't use `accent` expecting Fern — in this system `accent` is the neutral hover surface; Fern is `primary`.
+- Don't use bold weights above 600 or decorative gradients.
 
 ## Quick Start
 
-`app/src/index.css` (abridged):
+`app/src/index.css` (abridged; Phosphor Lab is the `:root` fallback):
 
 ```css
-@import "tailwindcss";
-@import "tw-animate-css";
 @custom-variant dark (&:is(.dark *));
 
-@theme {
-  /* raw palette: --color-ink-950 … --color-ink-100, --color-pulse-green,
-     --color-coral-red, --color-signal-teal, --color-warning, fonts */
+:root,
+[data-theme="phosphor"] {
+  --background: #090b0d;
+  --foreground: #d8dee6;
+  --card: #101317;
+  --primary: #9be858;
+  --primary-foreground: #091104;
+  --secondary: #171b21;
+  --muted-foreground: #828d9b;
+  --accent: #1d232b;
+  --destructive: #f05454;
+  --border: #222831;
+  --input: #2c3440;
+  --ring: #9be858;
+  --radius: 0.2rem;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  /* …sidebar, ink ramp, status colours, track kinds, surfaces */
 }
 
-:root {
-  --radius: 0.5rem;
-  --background: #08090a;   --foreground: #d0d6e0;
-  --card: #0f1011;         --popover: #131415;
-  --primary: #86d38f;      --primary-foreground: #08090a;
-  --secondary: #161718;    --muted: #161718;  --muted-foreground: #8a8f98;
-  --accent: #1a1b1e;       --accent-foreground: #ffffff;
-  --destructive: #eb5757;
-  --border: #23252a;       --input: #2f3237;  --ring: #86d38f;
-  --sidebar: #0b0c0d;      --sidebar-foreground: #a9aeb7;
-  --sidebar-accent: #17181a;  --sidebar-border: #1b1c1f;
-}
+[data-theme="amber"] { /* warm graphite + phosphor amber, 0.45rem */ }
+[data-theme="nocturne"] { /* midnight slate + coral, 0.625rem */ }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
   --color-primary: var(--primary);
+  --color-border: var(--border);
+  --radius-md: var(--radius);
+  --font-sans: var(--font-sans);
   /* …every semantic token mapped to --color-* */
 }
+
+.vc-panel { background: var(--card); border: 1px solid var(--border); }
+.vc-well  { background: var(--surface-well); box-shadow: var(--bevel-well); }
+.vc-raised{ background: var(--surface-raised); box-shadow: var(--bevel-top); }
+.vc-micro { font-size: 10px; font-weight: 600; letter-spacing: var(--label-tracking); text-transform: uppercase; }
 ```

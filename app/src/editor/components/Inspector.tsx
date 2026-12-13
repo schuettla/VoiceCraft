@@ -14,6 +14,7 @@ import { useMedia } from "../MediaContext";
 import { useLayout } from "../useLayout";
 import * as ops from "../ops";
 import { EffectsChain } from "./EffectsChain";
+import { formatNumber, useT } from "@/i18n";
 
 /** The inspector is one continuous column: sections are divided by hairlines,
  * not wrapped in boxes. */
@@ -67,21 +68,25 @@ function Range({
   );
 }
 
+const oneDecimal = (n: number) => formatNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const twoDecimals = (n: number) => formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 export function Inspector() {
+  const t = useT();
   const editor = useEditor();
   const data = editor.state.data;
   const selectedClipId = [...editor.state.selection.clipIds][0];
   const selectedClip = data.clips.find((c) => c.id === selectedClipId);
   const trackId = selectedClip?.track_id ?? editor.state.selection.trackId;
-  const track = data.tracks.find((t) => t.id === trackId);
+  const track = data.tracks.find((item) => item.id === trackId);
 
   return (
     <div className="flex h-full min-w-0 flex-col overflow-x-hidden overflow-y-auto border-l bg-background">
       {selectedClip ? (
         <ClipPanel clip={selectedClip} />
       ) : (
-        <InspectorSection title="Clip">
-          <p className="text-xs text-muted-foreground">Select a clip on the timeline to edit it.</p>
+        <InspectorSection title={t("inspector.clip")}>
+          <p className="text-xs text-muted-foreground">{t("inspector.selectClip")}</p>
         </InspectorSection>
       )}
       {track && <TrackPanel track={track} />}
@@ -91,6 +96,7 @@ export function Inspector() {
 }
 
 function ClipPanel({ clip }: { clip: TimelineClip }) {
+  const t = useT();
   const editor = useEditor();
   const media = useMedia();
   const toast = useToast();
@@ -109,7 +115,7 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
   async function auditionEffect() {
     try {
       const { path } = await api.previewClip(clip.id, data);
-      audio.play({ id: `preview:${clip.id}`, path, title: `${source?.title ?? "clip"} (preview)` });
+      audio.play({ id: `preview:${clip.id}`, path, title: t("inspector.previewTitle", { title: source?.title ?? t("inspector.clipFallback") }) });
     } catch (error) {
       toast((error as Error).message, "error");
     }
@@ -119,34 +125,34 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
    * source is untouched, so this is purely a shortcut for reusing an edit. */
   async function bounce() {
     try {
-      const asset = await api.bounce({ clip_id: clip.id, data, name: `${source?.title ?? "clip"} (bounced)` });
+      const asset = await api.bounce({ clip_id: clip.id, data, name: t("inspector.bouncedName", { title: source?.title ?? t("inspector.clipFallback") }) });
       await media.refresh();
-      toast(`Bounced to "${asset.name}"`, "success");
+      toast(t("inspector.bounced", { name: asset.name }), "success");
     } catch (error) {
       toast((error as Error).message, "error");
     }
   }
 
   return (
-    <InspectorSection title="Clip" subtitle={source?.title}>
+    <InspectorSection title={t("inspector.clip")} subtitle={source?.title}>
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-2 text-xs tabular-nums text-muted-foreground">
-          <span>Start {formatDuration(clip.start)}</span>
-          <span>Length {formatDuration(length)}</span>
+          <span>{t("inspector.start", { time: formatDuration(clip.start) })}</span>
+          <span>{t("inspector.length", { time: formatDuration(length) })}</span>
         </div>
         <Range
-          label={`Gain — ${clip.gain_db.toFixed(1)} dB`}
+          label={t("inspector.gain", { value: oneDecimal(clip.gain_db) })}
           min={-60} max={24} step={0.5} value={clip.gain_db}
           onChange={(v) => patch({ gain_db: v }, "gain")}
         />
         <div className="grid grid-cols-2 gap-3">
           <Range
-            label={`Fade in — ${clip.fade_in.toFixed(2)}s`}
+            label={t("inspector.fadeIn", { value: twoDecimals(clip.fade_in) })}
             min={0} max={Math.max(0.05, Math.min(10, length))} step={0.05} value={clip.fade_in}
             onChange={(v) => patch({ fade_in: v }, "fade_in")}
           />
           <Range
-            label={`Fade out — ${clip.fade_out.toFixed(2)}s`}
+            label={t("inspector.fadeOut", { value: twoDecimals(clip.fade_out) })}
             min={0} max={Math.max(0.05, Math.min(10, length))} step={0.05} value={clip.fade_out}
             onChange={(v) => patch({ fade_out: v }, "fade_out")}
           />
@@ -158,7 +164,7 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
             onCheckedChange={(next) => patch({ muted: next === true })}
           />
           <Label htmlFor="clip-muted" className="text-[13px] font-normal text-muted-foreground">
-            Muted
+            {t("inspector.muted")}
           </Label>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -167,7 +173,7 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
             variant="outline"
             onClick={() => editor.apply(ops.duplicateClip(data, clip.id, duration))}
           >
-            Duplicate
+            {t("inspector.duplicate")}
           </Button>
           <Button
             size="sm"
@@ -176,10 +182,10 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
               editor.apply(ops.splitClip(data, clip.id, editor.state.playhead - bodyOffset))
             }
           >
-            Split at playhead
+            {t("inspector.split")}
           </Button>
-          <Button size="sm" variant="outline" onClick={() => void bounce()} title="Freeze this clip's effects into a reusable asset">
-            Bounce to clip
+          <Button size="sm" variant="outline" onClick={() => void bounce()} title={t("inspector.bounce.tip")}>
+            {t("inspector.bounce")}
           </Button>
           <Button
             size="sm"
@@ -190,12 +196,12 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
               editor.selectClip(null);
             }}
           >
-            Delete
+            {t("common.delete")}
           </Button>
         </div>
 
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Effects</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("inspector.effects")}</p>
           <EffectsChain
             effects={clip.effects}
             onChange={(effects, coalesce) =>
@@ -210,6 +216,7 @@ function ClipPanel({ clip }: { clip: TimelineClip }) {
 }
 
 function TrackPanel({ track }: { track: EditorTrack }) {
+  const t = useT();
   const editor = useEditor();
   const data = editor.state.data;
 
@@ -218,20 +225,20 @@ function TrackPanel({ track }: { track: EditorTrack }) {
   }
 
   return (
-    <InspectorSection title="Track" subtitle={track.name}>
+    <InspectorSection title={t("inspector.track")} subtitle={track.name}>
       <div className="space-y-4">
         <Range
-          label={`Gain — ${track.gain_db.toFixed(1)} dB`}
+          label={t("inspector.gain", { value: oneDecimal(track.gain_db) })}
           min={-60} max={12} step={0.5} value={track.gain_db}
           onChange={(v) => patch({ gain_db: v }, "gain")}
         />
         <Range
-          label={`Pan — ${track.pan.toFixed(2)}`}
+          label={t("inspector.pan", { value: twoDecimals(track.pan) })}
           min={-1} max={1} step={0.05} value={track.pan}
           onChange={(v) => patch({ pan: v }, "pan")}
         />
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Effects</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("inspector.effects")}</p>
           <EffectsChain
             effects={track.effects}
             onChange={(effects, coalesce) =>
@@ -245,6 +252,7 @@ function TrackPanel({ track }: { track: EditorTrack }) {
 }
 
 function MasterPanel() {
+  const t = useT();
   const editor = useEditor();
   const data = editor.state.data;
 
@@ -256,7 +264,7 @@ function MasterPanel() {
   }
 
   return (
-    <InspectorSection title="Master">
+    <InspectorSection title={t("inspector.master")}>
       <div className="space-y-4">
         <div className="flex items-center gap-2">
           <Checkbox
@@ -265,18 +273,18 @@ function MasterPanel() {
             onCheckedChange={(next) => patchLoudness({ enabled: next === true })}
           />
           <Label htmlFor="master-normalize" className="text-[13px] font-normal text-muted-foreground">
-            Normalize loudness on export
+            {t("inspector.normalize")}
           </Label>
         </div>
         {data.master.loudness.enabled && (
           <Range
-            label={`Target — ${data.master.loudness.target_lufs.toFixed(0)} LUFS`}
+            label={t("inspector.target", { value: data.master.loudness.target_lufs.toFixed(0) })}
             min={-40} max={-8} step={1} value={data.master.loudness.target_lufs}
             onChange={(v) => patchLoudness({ target_lufs: v }, "master:lufs")}
           />
         )}
         <div>
-          <p className="mb-1.5 text-xs font-medium text-muted-foreground">Master effects</p>
+          <p className="mb-1.5 text-xs font-medium text-muted-foreground">{t("inspector.masterEffects")}</p>
           <EffectsChain
             effects={data.master.effects}
             onChange={(effects, coalesce) => editor.apply(ops.setMasterEffects(data, effects), { coalesce })}

@@ -3,15 +3,18 @@ import type { Generation } from "../lib/types";
 import { engineLabel } from "../lib/library";
 import { formatDuration, parseWhen } from "../lib/format";
 import { Notice } from "./common";
+import { hasMessage, t, useT, formatDateTime, type MessageKey } from "@/i18n";
 
-const TEXT_LABEL: Record<Generation["kind"], string> = {
-  speech: "Script",
-  music: "Style prompt",
-  sfx: "Description",
+const TEXT_LABEL: Record<Generation["kind"], MessageKey> = {
+  speech: "details.script",
+  music: "details.stylePrompt",
+  sfx: "details.description",
 };
 
-/** "output_format" → "Output format". */
+/** "output_format" → "Output format"; engine options we know are translated. */
 function humanize(key: string): string {
+  const known = `param.${key}`;
+  if (hasMessage(known)) return t(known);
   const spaced = key.replace(/_/g, " ");
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
@@ -40,6 +43,7 @@ export function GenerationDetails({
   generation: Generation;
   voice: string | null;
 }) {
+  const t = useT();
   const lyrics = typeof g.params?.lyrics === "string" ? g.params.lyrics.trim() : "";
   const options = Object.entries(g.params ?? {}).filter(
     ([key, value]) =>
@@ -48,19 +52,19 @@ export function GenerationDetails({
   );
 
   const facts: [string, ReactNode][] = [
-    ["Engine", engineLabel(g.engine)],
-    ["Voice", voice],
-    ["Length", g.duration_seconds != null ? formatDuration(g.duration_seconds) : null],
-    ["Format", g.format ? g.format.toUpperCase() : null],
-    ["Device", g.device],
-    ["Created", parseWhen(g.created_at).toLocaleString()],
+    [t("details.engine"), engineLabel(g.engine)],
+    [t("details.voice"), voice],
+    [t("details.length"), g.duration_seconds != null ? formatDuration(g.duration_seconds) : null],
+    [t("details.format"), g.format ? g.format.toUpperCase() : null],
+    [t("details.device"), g.device],
+    [t("details.created"), formatDateTime(parseWhen(g.created_at))],
     ...options.map(([key, value]): [string, ReactNode] => [humanize(key), String(value)]),
   ].filter((fact): fact is [string, ReactNode] => fact[1] != null && fact[1] !== "");
 
   return (
-    <div className="space-y-3 rounded-md bg-white/[0.03] p-3">
-      <Block label={TEXT_LABEL[g.kind] ?? "Text"}>{g.text}</Block>
-      {lyrics && <Block label="Lyrics">{lyrics}</Block>}
+    <div className="space-y-3 rounded-md bg-(--vc-well) p-3">
+      <Block label={TEXT_LABEL[g.kind] ? t(TEXT_LABEL[g.kind]) : t("details.text")}>{g.text}</Block>
+      {lyrics && <Block label={t("details.lyrics")}>{lyrics}</Block>}
       {g.error && <Notice tone="bad">{g.error}</Notice>}
       {g.warning && <Notice tone="warn">{g.warning}</Notice>}
       <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-xs sm:grid-cols-[auto_1fr_auto_1fr]">

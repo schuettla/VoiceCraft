@@ -23,6 +23,7 @@ import type { Resources,
   Settings,
   SilenceRegion,
 } from "./types";
+import { t } from "@/i18n";
 
 // The backend always listens on this loopback port (PRD §6). Nothing here ever
 // talks to a remote host.
@@ -42,7 +43,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   try {
     response = await fetch(`${API_BASE}${path}`, init);
   } catch {
-    throw new ApiError("Backend unreachable — is the VoiceCraft server running?", 0);
+    throw new ApiError(t("api.unreachable"), 0);
   }
   if (!response.ok) {
     throw new ApiError(await readError(response), response.status);
@@ -58,7 +59,7 @@ async function readError(response: Response): Promise<string> {
     if (typeof detail === "string") return detail;
     // FastAPI validation errors arrive as a list of {loc, msg}.
     if (Array.isArray(detail)) {
-      return detail.map((d: { msg?: string }) => d.msg ?? "invalid input").join("; ");
+      return detail.map((d: { msg?: string }) => d.msg ?? t("api.invalidInput")).join("; ");
     }
   } catch {
     /* fall through to the status text */
@@ -223,7 +224,7 @@ export const api = {
     try {
       response = await fetch(`${API_BASE}/api/edit/peaks?${params}`);
     } catch {
-      throw new ApiError("Backend unreachable — is the VoiceCraft server running?", 0);
+      throw new ApiError(t("api.unreachable"), 0);
     }
     if (!response.ok) throw new ApiError(await readError(response), response.status);
     const duration = Number(response.headers.get("X-Duration") ?? "0");

@@ -4,6 +4,7 @@ import { formatBytes } from "../lib/format";
 import { HfTokenField } from "./HfTokenField";
 import { Notice } from "./common";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 
 /**
  * Between a mode's tab and its form: until the engine is installed, supported
@@ -44,14 +45,14 @@ export function EngineGate<E extends AudioEngine>({
   onOpenModels: () => void;
   children: (engine: E) => ReactNode;
 }) {
+  const t = useT();
   if (loading && !engine) {
-    return <p className="py-8 text-sm text-muted-foreground">Checking {noun} engine…</p>;
+    return <p className="py-8 text-sm text-muted-foreground">{t("gate.checking", { noun })}</p>;
   }
   if (!engine) {
     return (
       <Notice tone="bad">
-        This version of the background engine has no {noun} support. Restart
-        VoiceCraft; if that doesn't help, the app needs an update.
+        {t("gate.noSupport", { noun })}
       </Notice>
     );
   }
@@ -62,7 +63,7 @@ export function EngineGate<E extends AudioEngine>({
     return (
       <>
         {lead && <Notice tone="info" className="mb-3">{lead}</Notice>}
-        <EngineCard engine={engine} title={`${subject} can't run on this machine`}>
+        <EngineCard engine={engine} title={t("gate.cantRun", { subject })}>
           <p>{engine.unsupported_reason}</p>
         </EngineCard>
       </>
@@ -78,17 +79,14 @@ export function EngineGate<E extends AudioEngine>({
       <EngineCard
         engine={engine}
         passedOver={passedOver}
-        title={`${subject} ${plural ? "aren't" : "isn't"} installed yet`}
+        title={t(plural ? "gate.notInstalled.plural" : "gate.notInstalled.singular", { subject })}
         action={
           <Button type="button" onClick={onOpenModels}>
-            Install engine
+            {t("gate.installEngine")}
           </Button>
         }
       >
-        <p>
-          Step 1 is the engine (its Python packages), step 2 the model files{size}.
-          Both are on the Models page, under {subject}.
-        </p>
+        <p>{t("gate.installSteps", { size, subject })}</p>
         {needsToken && <GatedStep engine={engine} />}
       </EngineCard>
       </>
@@ -101,16 +99,15 @@ export function EngineGate<E extends AudioEngine>({
       <EngineCard
         engine={engine}
         passedOver={passedOver}
-        title={`The ${noun} model isn't downloaded yet`}
+        title={t("gate.modelMissing", { noun })}
         action={
           <Button type="button" onClick={onOpenModels}>
-            Download model
+            {t("gate.downloadModel")}
           </Button>
         }
       >
         <p>
-          The engine is installed. Download {engine.model_title ?? "the model"}
-          {size} from the Models page, under {subject}.
+          {t("gate.downloadHint", { model: engine.model_title ?? t("gate.theModel"), size, subject })}
         </p>
         {needsToken && <GatedStep engine={engine} />}
       </EngineCard>
@@ -122,11 +119,11 @@ export function EngineGate<E extends AudioEngine>({
 
 /** The gated-model part of an install card: what it is, and the token field. */
 function GatedStep({ engine }: { engine: AudioEngine }) {
+  const t = useT();
   return (
     <div className="space-y-2 rounded-md border px-3 py-3">
       <p>
-        {engine.model_title ?? "This model"} is gated. Accept its terms on its
-        Hugging Face page, then give VoiceCraft a read token:
+        {t("gate.gated", { model: engine.model_title ?? t("gate.thisModel") })}
       </p>
       <HfTokenField />
     </div>
@@ -146,6 +143,7 @@ function EngineCard({
   children: ReactNode;
   action?: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="space-y-3 rounded-md border bg-card/40 px-4 py-4">
       <div>
@@ -157,9 +155,11 @@ function EngineCard({
       </div>
       {passedOver && (
         <Notice tone="info">
-          {passedOver.label} can't run on this machine
-          {passedOver.unsupported_reason ? ` (${passedOver.unsupported_reason})` : ""}.{" "}
-          {engine.label} can, so it is offered here instead.
+          {t("gate.passedOver", {
+            passed: passedOver.label,
+            reason: passedOver.unsupported_reason ? ` (${passedOver.unsupported_reason})` : "",
+            engine: engine.label,
+          })}
         </Notice>
       )}
       <div className="space-y-2 text-[13px] leading-relaxed text-muted-foreground">

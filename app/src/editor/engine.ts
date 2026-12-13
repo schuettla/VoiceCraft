@@ -66,7 +66,8 @@ type TrackBus = { input: AudioNode; duckGain: GainNode; duckTargetTrackIds: stri
 export class PlaybackEngine {
   private ctx: AudioContext;
   private master: GainNode;
-  readonly analyser: AnalyserNode;
+  /** Left and right taps of the master bus, for the level meters. */
+  readonly meters: readonly [AnalyserNode, AnalyserNode];
   private buffers = new Map<string, Promise<AudioBuffer>>();
   /** One real MediaElementAudioSourceNode per URL — the browser only allows
    * creating it once per <audio> element, so streamed sources are cached. */
@@ -86,10 +87,21 @@ export class PlaybackEngine {
   constructor() {
     this.ctx = new AudioContext();
     this.master = this.ctx.createGain();
-    this.analyser = this.ctx.createAnalyser();
-    this.analyser.fftSize = 256;
-    this.master.connect(this.analyser);
-    this.analyser.connect(this.ctx.destination);
+    this.master.connect(this.ctx.destination);
+    // Up-mix first, so a mono mix reads on both meters instead of only the left.
+    const stereo = this.ctx.createGain();
+    stereo.channelCount = 2;
+    stereo.channelCountMode = "explicit";
+    const split = this.ctx.createChannelSplitter(2);
+    this.master.connect(stereo);
+    stereo.connect(split);
+    const tap = (channel: number) => {
+      const analyser = this.ctx.createAnalyser();
+      analyser.fftSize = 256;
+      split.connect(analyser, channel);
+      return analyser;
+    };
+    this.meters = [tap(0), tap(1)];
   }
 
   get isPlaying(): boolean {

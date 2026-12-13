@@ -1,5 +1,6 @@
 import { getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "./tauri";
+import { t } from "@/i18n";
 
 /**
  * "Is there a newer release?" — notify-only. Nothing is downloaded or installed
@@ -49,7 +50,7 @@ export function compareVersions(a: string, b: string): number {
 
 /** Ask GitHub for the latest published release. Throws a readable error on failure. */
 export async function checkForUpdate(): Promise<UpdateInfo> {
-  if (!isTauri()) throw new Error("Update checks only run in the desktop app.");
+  if (!isTauri()) throw new Error(t("update.desktopOnly"));
   const current = await getVersion();
 
   const controller = new AbortController();
@@ -61,7 +62,7 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
       signal: controller.signal,
     });
   } catch {
-    throw new Error("Couldn't reach GitHub. Check your internet connection.");
+    throw new Error(t("update.offline"));
   } finally {
     window.clearTimeout(timer);
   }
@@ -70,10 +71,10 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
     // No release has been published yet: nothing newer can exist.
     return { current, latest: current, newer: false, url: RELEASES_URL };
   }
-  if (!response.ok) throw new Error(`GitHub answered ${response.status}.`);
+  if (!response.ok) throw new Error(t("update.githubStatus", { status: String(response.status) }));
 
   const release = (await response.json()) as { tag_name?: string; html_url?: string };
-  if (!release.tag_name) throw new Error("GitHub's answer had no version in it.");
+  if (!release.tag_name) throw new Error(t("update.noVersion"));
   const latest = release.tag_name.replace(/^v/i, "");
   // Only ever link into this project, whatever the response says.
   const url = release.html_url?.startsWith(`https://github.com/${REPO}/`)

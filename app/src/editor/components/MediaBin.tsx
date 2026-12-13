@@ -9,6 +9,7 @@ import { PlusIcon, SearchIcon, TrashIcon } from "../../components/icons";
 import { useMedia, MEDIA_KIND_LABEL, type MediaClip } from "../MediaContext";
 import { useEditor } from "../store";
 import * as ops from "../ops";
+import { useT } from "@/i18n";
 
 export const MEDIA_DRAG_MIME = "application/x-voicecraft-media-key";
 
@@ -17,6 +18,7 @@ type Filter = "all" | "voices" | "music" | "sfx" | "io" | "clips" | "outputs";
 /** The left panel: every source in the app, searchable, draggable onto the
  * timeline. Doubles as the intro/outro/clip import point (button + OS drop). */
 export function MediaBin() {
+  const t = useT();
   const media = useMedia();
   const editor = useEditor();
   const toast = useToast();
@@ -58,7 +60,7 @@ export function MediaBin() {
 
   return (
     <div
-      className="flex h-full flex-col gap-3 border-r bg-card p-3"
+      className="flex h-full min-h-0 w-full flex-col border-r border-border bg-card"
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes("Files")) e.preventDefault();
       }}
@@ -69,42 +71,45 @@ export function MediaBin() {
         }
       }}
     >
-      <div className="flex items-center justify-between">
-        <h2 className="text-[13px] font-medium text-foreground">Media</h2>
-        <IconButton label="Import audio file" onClick={() => setImporting((v) => !v)}>
-          <PlusIcon />
-        </IconButton>
+      <div className="flex h-9 shrink-0 items-center justify-between border-b border-border px-3">
+        <span className="vc-micro text-ink-200">{t("media.title")}</span>
+        <Button size="xs" variant="secondary" onClick={() => setImporting((v) => !v)}>
+          <PlusIcon className="size-3" /> {t("media.import.short")}
+        </Button>
       </div>
 
-      {importing && <ImportForm onDone={() => setImporting(false)} />}
+      <div className="shrink-0 space-y-1.5 border-b border-border/70 p-2">
+        {importing && <ImportForm onDone={() => setImporting(false)} />}
 
-      <div className="relative">
-        <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          value={query}
-          placeholder="Search…"
-          onChange={(e) => setQuery(e.target.value)}
-          className="h-8 pl-8"
+        <div className="relative">
+          <SearchIcon className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            placeholder={t("media.search")}
+            onChange={(e) => setQuery(e.target.value)}
+            className="h-7 pl-7 text-xs"
+          />
+        </div>
+        <OptionSelect
+          size="sm"
+          value={filter}
+          onChange={(value) => setFilter(value as Filter)}
+          className="w-full"
+          options={[
+            { value: "all", label: t("media.filter.all") },
+            { value: "voices", label: t("media.filter.voices") },
+            { value: "music", label: t("media.filter.music") },
+            { value: "sfx", label: t("media.filter.sfx") },
+            { value: "io", label: t("media.filter.io") },
+            { value: "clips", label: t("media.filter.clips") },
+            { value: "outputs", label: t("media.filter.outputs") },
+          ]}
         />
       </div>
-      <OptionSelect
-        size="sm"
-        value={filter}
-        onChange={(value) => setFilter(value as Filter)}
-        options={[
-          { value: "all", label: "All media" },
-          { value: "voices", label: "Voices" },
-          { value: "music", label: "Music" },
-          { value: "sfx", label: "Sound FX" },
-          { value: "io", label: "Intros & outros" },
-          { value: "clips", label: "Clips" },
-          { value: "outputs", label: "Exports" },
-        ]}
-      />
 
-      <div className="min-h-0 flex-1 divide-y overflow-y-auto border-y">
+      <div className="min-h-0 flex-1 divide-y divide-border/50 overflow-y-auto">
         {visible.length === 0 ? (
-          <Empty>Nothing here yet — drop an audio file to import it.</Empty>
+          <Empty>{t("media.empty")}</Empty>
         ) : (
           visible.map((clip) => (
             <div
@@ -117,21 +122,23 @@ export function MediaBin() {
               className="cursor-grab active:cursor-grabbing"
             >
               <TrackRow
+                variant="compact"
                 track={{ id: clip.key, path: clip.path, title: clip.title }}
-                badge={clip.kind !== "voice" ? <Badge tone="neutral">{MEDIA_KIND_LABEL[clip.kind]}</Badge> : undefined}
+                badge={clip.kind !== "voice" ? <Badge tone="neutral">{t(MEDIA_KIND_LABEL[clip.kind])}</Badge> : undefined}
                 meta={formatDuration(clip.duration)}
                 actions={
                   <>
-                    <IconButton label="Add to timeline" onClick={() => addSelectedTo(clip)}>
-                      <PlusIcon />
+                    <IconButton label={t("media.addToTimeline")} size="icon-xs" onClick={() => addSelectedTo(clip)}>
+                      <PlusIcon className="size-3.5" />
                     </IconButton>
                     {clip.assetId && (
                       <IconButton
-                        label="Delete"
+                        label={t("common.delete")}
+                        size="icon-xs"
                         className="hover:text-coral-red"
                         onClick={() => media.deleteAsset(clip.assetId!)}
                       >
-                        <TrashIcon />
+                        <TrashIcon className="size-3.5" />
                       </IconButton>
                     )}
                   </>
@@ -141,11 +148,16 @@ export function MediaBin() {
           ))
         )}
       </div>
+
+      <div className="shrink-0 border-t border-border/70 px-2.5 py-1.5 text-center text-[10px] text-muted-foreground">
+        {t("media.dropHint")}
+      </div>
     </div>
   );
 }
 
 function ImportForm({ onDone }: { onDone: () => void }) {
+  const t = useT();
   const media = useMedia();
   const toast = useToast();
   const [name, setName] = useState("");
@@ -164,7 +176,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
       form.set("kind", kind);
       form.set("file", file);
       await media.uploadAsset(form);
-      toast("Imported", "success");
+      toast(t("media.import.done"), "success");
       onDone();
     } catch (error) {
       toast((error as Error).message, "error");
@@ -179,7 +191,7 @@ function ImportForm({ onDone }: { onDone: () => void }) {
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Name (optional)"
+          placeholder={t("media.import.name")}
           className="h-8 min-w-0 flex-1"
         />
         <OptionSelect
@@ -188,15 +200,15 @@ function ImportForm({ onDone }: { onDone: () => void }) {
           value={kind}
           onChange={(value) => setKind(value as typeof kind)}
           options={[
-            { value: "clip", label: "Clip" },
-            { value: "intro", label: "Intro" },
-            { value: "outro", label: "Outro" },
+            { value: "clip", label: t("media.import.kind.clip") },
+            { value: "intro", label: t("media.import.kind.intro") },
+            { value: "outro", label: t("media.import.kind.outro") },
           ]}
         />
       </div>
       <Input type="file" name="file" accept="audio/*" className="h-8 text-xs" />
       <Button type="submit" size="sm" className="w-full" disabled={busy}>
-        {busy ? "Uploading…" : "Add"}
+        {busy ? t("media.import.uploading") : t("media.import.add")}
       </Button>
     </form>
   );

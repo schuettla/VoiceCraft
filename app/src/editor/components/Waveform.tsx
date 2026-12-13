@@ -19,7 +19,7 @@ export function Waveform({
   source,
   inPoint,
   outPoint,
-  color = "rgba(255,255,255,0.55)",
+  color = "var(--color-ink-400)",
 }: {
   source: SourceRef;
   inPoint: number;
@@ -54,7 +54,9 @@ export function Waveform({
           const ctx = canvas.getContext("2d");
           if (!ctx) return;
           ctx.clearRect(0, 0, columns, rows);
-          ctx.fillStyle = color;
+          // A canvas can't read CSS variables; resolve one against the element.
+          const token = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
+          ctx.fillStyle = token ? getComputedStyle(container).getPropertyValue(token).trim() : color;
 
           const mid = rows / 2;
           const startBucket = Math.floor(inPoint * resolution);

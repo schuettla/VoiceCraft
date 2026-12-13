@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Cpu, Loader2 } from "lucide-react";
+import { Loader2, Wrench } from "lucide-react";
 import type { AudioEngine } from "../lib/types";
 import { formatBytes } from "../lib/format";
 import { isTauri, listen, setupApi, type EngineState } from "../lib/tauri";
@@ -7,6 +7,7 @@ import { useConfirm } from "./Confirm";
 import { useToast } from "./Toaster";
 import { Badge, Notice } from "./common";
 import { Button } from "@/components/ui/button";
+import { t as translate, useT } from "@/i18n";
 
 /** Keep the tail only; a package install prints hundreds of lines. */
 const LOG_LINES = 200;
@@ -30,6 +31,7 @@ export function EnginePanel({
   /** Reload the page state. Must throw while the backend isn't answering. */
   onChanged: () => Promise<void>;
 }) {
+  const t = useT();
   const confirm = useConfirm();
   const toast = useToast();
   const [job, setJob] = useState<{ engine: string; action: "install" | "uninstall" } | null>(null);
@@ -53,10 +55,10 @@ export function EnginePanel({
         }
         setJob(null);
         if (event.state === "failed") {
-          setFailure({ engine: event.engine, message: event.detail ?? "The install failed." });
+          setFailure({ engine: event.engine, message: event.detail ?? translate("enginePanel.installFailed") });
         } else {
           const label = labels.current[event.engine] ?? event.engine;
-          toast(event.action === "install" ? `${label} installed` : `${label} removed`, "success");
+          toast(translate(event.action === "install" ? "enginePanel.installed" : "enginePanel.removed", { name: label }), "success");
         }
         void waitForBackend();
       }),
@@ -85,32 +87,23 @@ export function EnginePanel({
   async function run(engine: AudioEngine, action: "install" | "uninstall") {
     // One package serves both Stable Audio 3 engines (music and sound effects),
     // so changing one changes the other. Say so before it happens.
-    const shared = engine.name.startsWith("sa3_")
-      ? "\n\nThis one package serves both Stable Audio 3 lists (music and sound effects), " +
-        "so installing or removing it applies to both."
-      : "";
+    const shared = engine.name.startsWith("sa3_") ? `\n\n${t("enginePanel.sharedNote")}` : "";
     const ok =
       action === "install"
         ? await confirm({
-            title: `Install ${engine.label}?`,
+            title: t("enginePanel.installTitle", { name: engine.label }),
             description:
-              `Downloads the Python packages ${engine.label} needs (a few hundred MB — ` +
-              "PyTorch stays as it is) and restarts VoiceCraft's background engine. " +
-              "Anything that is generating right now is interrupted.\n\n" +
+              `${t("enginePanel.installBody", { name: engine.label })}\n\n` +
               (engine.download_estimate_bytes
-                ? `The model files (${formatBytes(engine.download_estimate_bytes)}) are a separate download in the list below.`
-                : "The model files are a separate download in the list below.") +
+                ? t("enginePanel.modelSized", { size: formatBytes(engine.download_estimate_bytes) })
+                : t("enginePanel.model")) +
               shared,
-            confirmLabel: "Install engine",
+            confirmLabel: t("gate.installEngine"),
           })
         : await confirm({
-            title: `Remove ${engine.label}?`,
-            description:
-              "Removes the engine's package and restarts the background engine. " +
-              "Downloaded model files stay until you delete them in the list below, " +
-              "and clips you already generated are kept." +
-              shared,
-            confirmLabel: "Remove engine",
+            title: t("enginePanel.removeTitle", { name: engine.label }),
+            description: t("enginePanel.removeBody") + shared,
+            confirmLabel: t("enginePanel.removeEngine"),
             destructive: true,
           });
     if (!ok) return;
@@ -132,73 +125,74 @@ export function EnginePanel({
   if (engines.length === 0) return null;
 
   return (
-    // Rows in the same list language as the model rows that follow: the list's
-    // own top border closes this block, so only the top edge and dividers here.
-    <div className="divide-y border-t">
+    // Rows in the same list language as the model rows that follow: a soft
+    // secondary fill, so the weights below stay the focus.
+    <div className="space-y-2">
       {engines.map((engine) => {
         const mine = job?.engine === engine.name;
         const otherBusy = job !== null && !mine;
         return (
-          <div key={engine.name} className="px-2 py-3">
-            <div className="flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="flex size-6 shrink-0 items-center justify-center rounded-full border text-muted-foreground"
+          <div key={engine.name} className="space-y-2 rounded-md border border-border bg-secondary/40 px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <Wrench className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="truncate text-[12.5px] font-semibold text-foreground">{engine.label}</span>
+              <span className="text-xs text-muted-foreground">{t("enginePanel.engineSuffix")}</span>
+              <Badge
+                tone={engine.installed ? "good" : "neutral"}
+                dot
+                pulse={mine}
               >
-                <Cpu className="size-3.5" />
-              </span>
-              <span className="text-sm font-medium text-foreground">{engine.label}</span>
-              <span className="-ml-1 text-xs text-muted-foreground">engine</span>
-              {engine.installed ? (
-                <Badge tone="good">installed</Badge>
-              ) : (
-                <Badge>not installed</Badge>
-              )}
-              {!engine.supported && <Badge tone="bad">can't run here</Badge>}
+                {mine
+                  ? job.action === "install"
+                    ? t("enginePanel.installing")
+                    : t("enginePanel.removing")
+                  : engine.installed
+                    ? t("common.installed")
+                    : t("common.notInstalled")}
+              </Badge>
+              {!engine.supported && <Badge tone="bad">{t("enginePanel.cantRunHere")}</Badge>}
 
-              <span className="ml-auto flex items-center gap-2">
+              <span className="ml-auto flex shrink-0 items-center gap-2">
                 {mine ? (
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="size-3.5 animate-spin" />
-                    {job.action === "install" ? "Installing…" : "Removing…"}
-                  </span>
+                  <Loader2 className="size-3.5 animate-spin text-primary" />
                 ) : engine.installed ? (
                   <Button
-                    size="sm"
-                    variant="outline"
+                    size="xs"
+                    variant="ghost"
                     disabled={!desktop || job !== null}
                     onClick={() => run(engine, "uninstall")}
                   >
-                    Remove engine
+                    {t("enginePanel.removeEngine")}
                   </Button>
                 ) : (
                   <Button
-                    size="sm"
+                    size="xs"
+                    variant="secondary"
                     disabled={!desktop || job !== null || !engine.supported}
                     onClick={() => run(engine, "install")}
                   >
-                    Install engine
+                    {t("gate.installEngine")}
                   </Button>
                 )}
               </span>
             </div>
 
             {!engine.supported && engine.unsupported_reason && (
-              <p className="mt-1 pl-9 text-xs text-muted-foreground">{engine.unsupported_reason}</p>
+              <p className="pl-[1.6rem] text-xs text-muted-foreground">{engine.unsupported_reason}</p>
             )}
             {!desktop && (
-              <p className="mt-1 pl-9 text-xs text-muted-foreground">
-                Installing engines is only available in the desktop app.
+              <p className="pl-[1.6rem] text-xs text-muted-foreground">
+                {t("enginePanel.desktopOnly")}
               </p>
             )}
             {otherBusy && (
-              <p className="mt-1 pl-9 text-xs text-muted-foreground">
-                Another engine is being changed — one at a time.
+              <p className="pl-[1.6rem] text-xs text-muted-foreground">
+                {t("enginePanel.otherBusy")}
               </p>
             )}
 
             {failure?.engine === engine.name && (
-              <Notice tone="bad" className="mt-2 ml-9">
+              <Notice tone="bad" className="ml-[1.6rem]">
                 {failure.message}
               </Notice>
             )}
@@ -206,9 +200,9 @@ export function EnginePanel({
             {(mine || (failure?.engine === engine.name && log.length > 0)) && (
               <pre
                 ref={mine ? logRef : undefined}
-                className="mt-2 ml-9 max-h-40 overflow-auto rounded bg-black/30 p-2 font-mono text-[11px] leading-snug text-muted-foreground"
+                className="vc-well vc-mono selectable-text max-h-40 overflow-auto rounded-sm p-2 text-[10.5px] leading-snug text-ink-200"
               >
-                {log.join("\n") || "Starting…"}
+                {log.join("\n") || t("enginePanel.starting")}
               </pre>
             )}
           </div>

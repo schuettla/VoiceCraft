@@ -5,6 +5,7 @@ import { formatBytes, formatDuration } from "../lib/format";
 import { engineLabel } from "../lib/library";
 import { LicenseChip, ModelPicker, type ModelOption } from "./ModelPicker";
 import { Badge } from "./common";
+import { useT } from "@/i18n";
 
 /**
  * The Music / Sound FX model list: every model of every engine of the kind, with
@@ -25,16 +26,14 @@ export function AudioModelPicker({
 }) {
   const options = useMemo<ModelOption[]>(() => {
     const rows = models.map((view): ModelOption => {
-      const state = modelState(view);
       return {
         id: view.model_id ?? view.name,
         title: view.model_title ?? view.label,
         group: engineLabel(view.name) ?? view.name,
-        state,
-        note:
-          state === "download" && view.download_estimate_bytes
-            ? `not downloaded · ${formatBytes(view.download_estimate_bytes)}`
-            : undefined,
+        state: modelState(view),
+        note: view.download_estimate_bytes
+          ? formatBytes(view.download_estimate_bytes)
+          : undefined,
       };
     });
     // Models that can run now come first; the order is otherwise the backend's.
@@ -55,19 +54,24 @@ export function AudioModelPicker({
 }
 
 function Detail({ view }: { view: ModelView }) {
+  const t = useT();
   const summary = view.models.find((model) => model.id === view.model_id)?.summary;
   return (
     <>
+      {summary && (
+        <span className="order-first basis-full pb-1 text-[11.5px] leading-snug text-muted-foreground">
+          {summary}
+        </span>
+      )}
       <LicenseChip tier={view.license_tier} name={view.license_name} />
       {view.kind === "music" && (
-        <Badge>{view.lyrics ? "Instrumental or vocals" : "Instrumental only"}</Badge>
+        <Badge>{view.lyrics ? t("audioModel.vocals") : t("audioModel.instrumental")}</Badge>
       )}
-      {view.editing && <Badge>Edits clips</Badge>}
+      {view.editing && <Badge>{t("audioModel.edits")}</Badge>}
       {view.max_duration_seconds != null && (
-        <Badge>up to {formatDuration(view.max_duration_seconds)}</Badge>
+        <Badge>{t("audioModel.upTo", { length: formatDuration(view.max_duration_seconds) })}</Badge>
       )}
-      {view.default_steps != null && <Badge>{view.default_steps} steps</Badge>}
-      {summary && <span className="basis-full pt-0.5 leading-relaxed">{summary}</span>}
+      {view.default_steps != null && <Badge>{t("audioModel.steps", { count: view.default_steps })}</Badge>}
     </>
   );
 }

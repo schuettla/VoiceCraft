@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n";
 
 type Options = {
   title: string;
@@ -26,6 +27,7 @@ const ConfirmContext = createContext<Confirm>(() => Promise.resolve(false));
 
 /** Promise-based replacement for `window.confirm`, rendered as a shadcn AlertDialog. */
 export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const t = useT();
   const [options, setOptions] = useState<Options | null>(null);
   const resolver = useRef<((value: boolean) => void) | null>(null);
 
@@ -56,7 +58,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             )}
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
             <AlertDialogAction
               className={cn(
                 options?.destructive &&
@@ -64,7 +66,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
               )}
               onClick={() => settle(true)}
             >
-              {options?.confirmLabel ?? "Continue"}
+              {options?.confirmLabel ?? t("common.continue")}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

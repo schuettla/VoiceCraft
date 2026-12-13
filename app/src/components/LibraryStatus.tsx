@@ -1,30 +1,29 @@
 import type { ItemStatus, StatusFilter } from "../lib/library";
 import { StatusDot } from "./common";
-import { TrashIcon } from "./icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useT, type MessageKey } from "@/i18n";
 
 /** How many items are in each state, for whatever the Library is showing. */
 export type StatusCounts = Record<ItemStatus, number> & { all: number };
 
 const CHIPS: {
   value: StatusFilter;
-  label: string;
+  label: MessageKey;
   tone: "neutral" | "good" | "busy" | "bad";
 }[] = [
-  { value: "all", label: "All", tone: "neutral" },
-  { value: "ready", label: "Ready", tone: "good" },
-  { value: "active", label: "Generating", tone: "busy" },
-  { value: "failed", label: "Failed", tone: "bad" },
+  { value: "all", label: "status.all", tone: "neutral" },
+  { value: "ready", label: "status.ready", tone: "good" },
+  { value: "active", label: "status.generating", tone: "busy" },
+  { value: "failed", label: "status.failed", tone: "bad" },
 ];
 
 /**
  * Where things stand — secondary to *what* they are, so it is a quiet strip of
- * counted chips under the type tabs rather than a filter of its own weight.
+ * small chips under the type tabs rather than a filter of its own weight.
  *
  * It only appears when there is something to say — a job running or failed, or
- * a status filter in effect — so a healthy library shows no strip at all.
- * "Generating" and "Failed" chips likewise only appear while they have items.
+ * a status already being filtered on.
  */
 export function LibraryStatus({
   counts,
@@ -38,12 +37,13 @@ export function LibraryStatus({
   /** Delete every failed item in view. */
   onClearFailed: () => void;
 }) {
+  const t = useT();
   // Everything is simply ready: "All 8 · Ready 8" would say the same thing twice.
   if (value === "all" && counts.active === 0 && counts.failed === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <div role="group" aria-label="Filter by status" className="flex flex-wrap items-center gap-1.5">
+    <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-border/70 bg-background px-4">
+      <div role="group" aria-label={t("status.filterLabel")} className="flex items-center gap-1">
         {CHIPS.filter(
           (chip) =>
             chip.value === "all" ||
@@ -59,15 +59,15 @@ export function LibraryStatus({
               aria-pressed={on}
               onClick={() => onChange(chip.value)}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+                "inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-[11px] font-medium transition-colors",
                 on
-                  ? "border-transparent bg-accent text-foreground"
-                  : "border-border text-muted-foreground hover:bg-accent/50 hover:text-foreground",
+                  ? "border-border bg-secondary text-foreground"
+                  : "border-transparent text-muted-foreground hover:text-foreground",
               )}
             >
               {chip.value !== "all" && <StatusDot tone={chip.tone} />}
-              {chip.label}
-              <span className="tabular-nums text-muted-foreground">{counts[chip.value]}</span>
+              {t(chip.label)}
+              <span className="font-mono tabular-nums text-muted-foreground/80">{counts[chip.value]}</span>
             </button>
           );
         })}
@@ -77,11 +77,10 @@ export function LibraryStatus({
         <Button
           size="xs"
           variant="ghost"
-          className="ml-1 h-7 text-xs text-muted-foreground hover:text-coral-red"
+          className="h-6 px-1.5 text-[11px] text-muted-foreground hover:text-coral-red"
           onClick={onClearFailed}
         >
-          <TrashIcon />
-          Clear {counts.failed} failed
+          {t("status.clearFailed", { count: counts.failed })}
         </Button>
       )}
     </div>

@@ -10,10 +10,12 @@ import {
 } from "react";
 import { fileUrl } from "../lib/api";
 import { formatDuration } from "../lib/format";
-import { PlayIcon, PauseIcon, XIcon } from "./icons";
+import { Pause, Play, Volume2, VolumeX, X } from "lucide-react";
+import type { SourceRef } from "../lib/types";
+import { PeakStrip } from "./PeakStrip";
 import { IconButton } from "./common";
-import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { useT } from "@/i18n";
 
 /* One <audio> element for the whole app.
  *
@@ -29,6 +31,8 @@ export type Track = {
   path: string;
   title: string;
   subtitle?: string;
+  /** Where the backend finds its waveform; without it the bar shows a plain slider. */
+  source?: SourceRef;
 };
 
 type AudioContextValue = {
@@ -42,6 +46,8 @@ type AudioContextValue = {
   toggle: () => void;
   seek: (seconds: number) => void;
   stop: () => void;
+  muted: boolean;
+  toggleMute: () => void;
 };
 
 const AudioCtx = createContext<AudioContextValue | null>(null);
@@ -63,6 +69,14 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [muted, setMuted] = useState(false);
+
+  const toggleMute = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.muted = !el.muted;
+    setMuted(el.muted);
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
@@ -139,8 +153,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ track, playing, time, duration, play, toggle, seek, stop }),
-    [track, playing, time, duration, play, toggle, seek, stop],
+    () => ({ track, playing, time, duration, play, toggle, seek, stop, muted, toggleMute }),
+    [track, playing, time, duration, play, toggle, seek, stop, muted, toggleMute],
   );
 
   return (
@@ -152,46 +166,76 @@ export function AudioProvider({ children }: { children: ReactNode }) {
 /** The persistent player. Lives in the shell's layout flow (not fixed over the
  * content), so pages never need bottom padding to clear it. */
 export function PlayerDock() {
-  const { track, playing, time, duration, toggle, seek, stop } = useAudio();
+  const t = useT();
+  const { track, playing, time, duration, toggle, seek, stop, muted, toggleMute } = useAudio();
   if (!track) return null;
+  const progress = duration > 0 ? Math.max(0, Math.min(1, time / duration)) : 0;
+  const slider = (
+    <Slider
+      className={track.source ? "absolute inset-0 h-full opacity-0" : "min-w-0 flex-1"}
+      value={[Math.min(time, duration || 0)]}
+      max={duration > 0 ? duration : 1}
+      step={0.05}
+      disabled={duration <= 0}
+      onValueChange={([next]) => seek(next)}
+      aria-label={t("player.seek")}
+    />
+  );
 
   return (
-    <div className="flex shrink-0 items-center gap-4 border-t bg-card px-5 py-2.5">
-      <Button
-        size="icon"
-        className="size-8 shrink-0 rounded-full"
+    <div className="flex h-13 shrink-0 items-center gap-4 border-t border-border bg-card px-4 vc-raised">
+      <button
+        type="button"
         onClick={toggle}
-        aria-label={playing ? "Pause" : "Play"}
+        aria-label={playing ? t("player.pause") : t("player.play")}
+        className="vc-cta flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:brightness-110 active:brightness-95"
       >
-        {playing ? <PauseIcon /> : <PlayIcon />}
-      </Button>
+        {playing ? (
+          <Pause className="size-3.5 fill-current" />
+        ) : (
+          <Play className="size-3.5 translate-x-px fill-current" />
+        )}
+      </button>
 
-      <div className="min-w-0 basis-56">
-        <p className="truncate text-[13px] font-medium text-foreground">{track.title}</p>
+      <div className="w-52 min-w-0 shrink-0 max-lg:w-40">
+        <p className="flex min-w-0 items-center gap-1.5 text-[12.5px] font-medium text-foreground">
+          <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-hidden />
+          <span className="truncate">{track.title}</span>
+        </p>
         {track.subtitle && (
-          <p className="truncate text-xs text-muted-foreground">{track.subtitle}</p>
+          <p className="mt-0.5 truncate pl-3 text-[11px] text-muted-foreground">{track.subtitle}</p>
         )}
       </div>
 
-      <span className="w-10 shrink-0 text-right font-mono text-[11px] tabular-nums text-muted-foreground">
-        {formatDuration(time)}
-      </span>
-      <Slider
-        className="min-w-0 flex-1"
-        value={[Math.min(time, duration || 0)]}
-        max={duration > 0 ? duration : 1}
-        step={0.05}
-        disabled={duration <= 0}
-        onValueChange={([next]) => seek(next)}
-        aria-label="Seek"
-      />
-      <span className="w-10 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
-        {formatDuration(duration)}
-      </span>
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="vc-mono w-10 shrink-0 text-right text-[11.5px] text-ink-300">
+          {formatDuration(time)}
+        </span>
+        {track.source ? (
+          <div className="relative flex h-9 min-w-0 flex-1 items-center overflow-hidden px-1">
+            <PeakStrip source={track.source} progress={progress} bars={160} />
+            <div
+              className="pointer-events-none absolute top-1 bottom-1 w-px bg-card-foreground"
+              style={{ left: `calc(8px + (100% - 16px) * ${progress})` }}
+            />
+            {slider}
+          </div>
+        ) : (
+          slider
+        )}
+        <span className="vc-mono w-10 shrink-0 text-[11.5px] text-muted-foreground">
+          {formatDuration(duration)}
+        </span>
+      </div>
 
-      <IconButton label="Close player" onClick={stop}>
-        <XIcon />
-      </IconButton>
+      <div className="flex shrink-0 items-center gap-1">
+        <IconButton label={muted ? t("player.unmute") : t("player.mute")} onClick={toggleMute} active={muted}>
+          {muted ? <VolumeX /> : <Volume2 />}
+        </IconButton>
+        <IconButton label={t("player.close")} onClick={stop}>
+          <X />
+        </IconButton>
+      </div>
     </div>
   );
 }

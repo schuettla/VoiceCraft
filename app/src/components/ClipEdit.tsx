@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AudioEditMode, AudioEditRequest, AudioKind } from "../lib/types";
 import { formatDuration } from "../lib/format";
+import { formatNumber, t as translate, useT, type MessageKey } from "@/i18n";
 import { Field, Segmented } from "./common";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -81,7 +82,7 @@ export function useClipEdit(source: ClipSource | null, limit: number) {
     const base = { generation_id: source.id } as const;
     const tooLong =
       source.seconds > limit
-        ? `This clip is ${formatDuration(source.seconds)} long; the longest this engine edits here is ${formatDuration(limit)}.`
+        ? translate("clip.tooLong", { length: formatDuration(source.seconds), limit: formatDuration(limit) })
         : null;
     if (state.mode === "variation") {
       built = {
@@ -112,7 +113,7 @@ export function useClipEdit(source: ClipSource | null, limit: number) {
         duration,
         problem:
           room < MIN_ADD_SECONDS
-            ? `This clip is already about as long as this engine makes here (${formatDuration(limit)}).`
+            ? translate("clip.alreadyLong", { limit: formatDuration(limit) })
             : null,
       };
     }
@@ -120,24 +121,27 @@ export function useClipEdit(source: ClipSource | null, limit: number) {
   return { state, setState, built };
 }
 
-const MODE_LABEL: Record<AudioEditMode, string> = {
-  variation: "Variation",
-  extend: "Extend",
-  replace: "Replace a part",
+const MODE_LABEL: Record<AudioEditMode, MessageKey> = {
+  variation: "clip.mode.variation",
+  extend: "clip.mode.extend",
+  replace: "clip.mode.replace",
 };
 
-/** The text on the Generate button for each way of editing. */
-export const EDIT_BUTTON: Record<AudioEditMode, string> = {
-  variation: "Make variation",
-  extend: "Extend",
-  replace: "Replace part",
+/** The text on the Generate button for each way of editing (a message key). */
+export const EDIT_BUTTON: Record<AudioEditMode, MessageKey> = {
+  variation: "clip.button.variation",
+  extend: "clip.button.extend",
+  replace: "clip.button.replace",
 };
 
-const MODE_HINT: Record<AudioEditMode, string> = {
-  variation: "A new take that stays close to the clip. The description steers what changes.",
-  extend: "Keeps the whole clip and continues it. The description says how it goes on.",
-  replace: "Regenerates the marked part and keeps the rest. The description says what goes there.",
+const MODE_HINT: Record<AudioEditMode, MessageKey> = {
+  variation: "clip.hint.variation",
+  extend: "clip.hint.extend",
+  replace: "clip.hint.replace",
 };
+
+const oneDecimal = (value: number) =>
+  formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 export function ClipEditPanel({
   source,
@@ -150,20 +154,27 @@ export function ClipEditPanel({
   limit: number;
   onClear: () => void;
 }) {
+  const t = useT();
   const { state, setState, built } = edit;
   const room = extendRoom(limit, source.seconds);
+  // "Start from this" is pressed in the session list; the form pane scrolls on its
+  // own, so bring the panel into view.
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    panel.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [source.id]);
 
   return (
-    <div className="space-y-4 rounded-md border bg-card/40 px-4 py-3">
+    <div ref={panel} className="space-y-4 rounded-md border bg-card/40 px-4 py-3">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[13px] font-medium text-foreground">Starting from a clip</p>
+          <p className="text-[13px] font-medium text-foreground">{t("clip.startingFrom")}</p>
           <p className="truncate text-xs text-muted-foreground">
             “{source.text}” · {formatDuration(source.seconds)}
           </p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onClear}>
-          Start from scratch
+          {t("clip.startScratch")}
         </Button>
       </div>
 
@@ -173,15 +184,15 @@ export function ClipEditPanel({
         className="justify-self-start"
         options={(Object.keys(MODE_LABEL) as AudioEditMode[]).map((value) => ({
           value,
-          label: MODE_LABEL[value],
+          label: t(MODE_LABEL[value]),
         }))}
       />
-      <p className="text-xs text-muted-foreground">{MODE_HINT[state.mode]}</p>
+      <p className="text-xs text-muted-foreground">{t(MODE_HINT[state.mode])}</p>
 
       {state.mode === "variation" && (
         <Field
-          label={`How much may change — ${Math.round(state.strength * 100)} %`}
-          hint="Low stays nearly the same, high drifts far from the clip."
+          label={t("clip.howMuch", { percent: Math.round(state.strength * 100) })}
+          hint={t("clip.howMuch.hint")}
         >
           <Slider
             min={5}
@@ -198,9 +209,10 @@ export function ClipEditPanel({
 
       {state.mode === "extend" && (
         <Field
-          label={`Add — ${formatDuration(Math.min(state.add, room))} (result ${formatDuration(
-            built?.duration ?? source.seconds,
-          )})`}
+          label={t("clip.add", {
+            added: formatDuration(Math.min(state.add, room)),
+            result: formatDuration(built?.duration ?? source.seconds),
+          })}
         >
           <Slider
             min={MIN_ADD_SECONDS}
@@ -216,8 +228,12 @@ export function ClipEditPanel({
 
       {state.mode === "replace" && (
         <Field
-          label={`Replace ${state.region[0].toFixed(1)} – ${state.region[1].toFixed(1)} s of ${source.seconds.toFixed(1)} s`}
-          hint="Drag the two ends over the part to regenerate."
+          label={t("clip.replaceRange", {
+            from: oneDecimal(state.region[0]),
+            to: oneDecimal(state.region[1]),
+            total: oneDecimal(source.seconds),
+          })}
+          hint={t("clip.replace.hint")}
         >
           <Slider
             min={0}

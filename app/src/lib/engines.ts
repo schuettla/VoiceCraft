@@ -1,4 +1,5 @@
 import type { AudioEngine } from "./types";
+import { t } from "@/i18n";
 
 /**
  * One (engine, model) pair, shaped like an engine so the forms and the install
@@ -90,9 +91,16 @@ export function modelState(view: ModelView): ModelState {
   return "download";
 }
 
-export const MODEL_STATE_TEXT: Record<ModelState, string> = {
-  ready: "",
-  install: "engine not installed",
-  download: "not downloaded",
-  unsupported: "can't run here",
-};
+/** The short note shown beside a model that can't run yet ("" when it is ready). */
+export function modelStateText(state: ModelState): string {
+  switch (state) {
+    case "install":
+      return t("modelState.install");
+    case "download":
+      return t("modelState.download");
+    case "unsupported":
+      return t("modelState.unsupported");
+    default:
+      return "";
+  }
+}

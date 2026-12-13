@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { isTauri, openExternal } from "../lib/tauri";
+import { useT } from "@/i18n";
 import {
   alreadyNotified,
   autoCheckDue,
@@ -16,6 +17,7 @@ import {
  * a manual check that reports errors.
  */
 export function UpdateNotifier() {
+  const t = useT();
   useEffect(() => {
     if (!isTauri() || !autoCheckDue()) return;
     let cancelled = false;
@@ -25,11 +27,11 @@ export function UpdateNotifier() {
         markChecked();
         if (!info.newer || alreadyNotified(info.latest)) return;
         markNotified(info.latest);
-        toast(`VoiceCraft ${info.latest} is available`, {
-          description: `You have ${info.current}.`,
+        toast(t("update.available", { version: info.latest }), {
+          description: t("update.youHave", { version: info.current }),
           duration: 20_000,
           action: {
-            label: "Download",
+            label: t("common.download"),
             onClick: () => void openExternal(info.url).catch(() => {}),
           },
         });
@@ -38,6 +40,7 @@ export function UpdateNotifier() {
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return null;

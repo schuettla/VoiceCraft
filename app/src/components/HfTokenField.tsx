@@ -6,6 +6,7 @@ import { useToast } from "./Toaster";
 import { Badge } from "./common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useT } from "@/i18n";
 
 const TOKENS_URL = "https://huggingface.co/settings/tokens";
 
@@ -18,6 +19,7 @@ const TOKENS_URL = "https://huggingface.co/settings/tokens";
  * alone (it can't be removed from here).
  */
 export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) => void }) {
+  const t = useT();
   const toast = useToast();
   const [status, setStatus] = useState<HfTokenStatus | null>(null);
   const [token, setToken] = useState("");
@@ -51,7 +53,7 @@ export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) 
       apply(await api.saveHfToken(token.trim()));
       setToken("");
       setReplacing(false);
-      toast("Hugging Face token saved", "success");
+      toast(t("hf.saved"), "success");
     } catch (caught) {
       toast((caught as Error).message, "error");
     } finally {
@@ -63,7 +65,7 @@ export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) 
     setBusy(true);
     try {
       apply(await api.clearHfToken());
-      toast("Hugging Face token removed", "success");
+      toast(t("hf.removed"), "success");
     } catch (caught) {
       toast((caught as Error).message, "error");
     } finally {
@@ -71,7 +73,7 @@ export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) 
     }
   }
 
-  if (!status) return <p className="text-xs text-muted-foreground">Checking…</p>;
+  if (!status) return <p className="text-xs text-muted-foreground">{t("hf.checking")}</p>;
 
   const showForm = !status.configured || replacing;
 
@@ -80,11 +82,9 @@ export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) 
       <div className="flex flex-wrap items-center gap-2 text-[13px]">
         {status.configured ? (
           <>
-            <Badge tone="good">token ready</Badge>
+            <Badge tone="good">{t("hf.ready")}</Badge>
             <span className="text-muted-foreground">
-              {status.source === "app"
-                ? "Saved in VoiceCraft's data folder."
-                : "Using the token from your Hugging Face login."}
+              {status.source === "app" ? t("hf.sourceApp") : t("hf.sourceLogin")}
             </span>
             <span className="ml-auto flex gap-2">
               <Button
@@ -93,20 +93,20 @@ export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) 
                 disabled={busy}
                 onClick={() => setReplacing((current) => !current)}
               >
-                {replacing ? "Cancel" : "Replace"}
+                {replacing ? t("common.cancel") : t("hf.replace")}
               </Button>
               {status.source === "app" && (
                 <Button size="sm" variant="outline" disabled={busy} onClick={remove}>
-                  Remove
+                  {t("hf.remove")}
                 </Button>
               )}
             </span>
           </>
         ) : (
           <>
-            <Badge tone="warn">no token</Badge>
+            <Badge tone="warn">{t("hf.none")}</Badge>
             <span className="text-muted-foreground">
-              Needed once, to download models Stability AI gates.
+              {t("hf.needed")}
             </span>
           </>
         )}
@@ -120,21 +120,20 @@ export function HfTokenField({ onChange }: { onChange?: (status: HfTokenStatus) 
             autoComplete="off"
             spellCheck={false}
             placeholder="hf_…"
-            aria-label="Hugging Face access token"
+            aria-label={t("hf.inputLabel")}
             onChange={(event) => setToken(event.target.value)}
           />
           <Button type="submit" disabled={busy || !token.trim()}>
-            Save token
+            {t("hf.saveToken")}
           </Button>
         </form>
       )}
 
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Sign in at huggingface.co, open each gated model's page and accept its terms,
-        then create a <strong className="font-medium text-foreground">read</strong>{" "}
-        token at <ExternalLink href={TOKENS_URL} className="text-muted-foreground" />.
-        VoiceCraft uses it only for these downloads and keeps it in its own data
-        folder, not in the library or the settings file.
+        {t("hf.help.before")}{" "}
+        <strong className="font-medium text-foreground">{t("hf.help.read")}</strong>{" "}
+        {t("hf.help.at")} <ExternalLink href={TOKENS_URL} className="text-muted-foreground" />.{" "}
+        {t("hf.help.after")}
       </p>
     </div>
   );

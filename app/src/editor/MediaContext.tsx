@@ -11,6 +11,7 @@ import { api } from "../lib/api";
 import type { Asset, Generation, SourceRef } from "../lib/types";
 import { truncate } from "../lib/format";
 import { useToast } from "../components/Toaster";
+import type { MessageKey } from "@/i18n";
 
 /* Every source the editor can put on the timeline: generated voice clips and
  * every stored asset (intro/outro/imported clip/rendered output). This is
@@ -41,14 +42,14 @@ export function decodeKey(key: string): SourceRef {
   return key.startsWith("g:") ? { generation_id: id } : { asset_id: id };
 }
 
-export const MEDIA_KIND_LABEL: Record<MediaKind, string> = {
-  voice: "voice",
-  music: "music",
-  sfx: "sound fx",
-  intro: "intro",
-  outro: "outro",
-  clip: "clip",
-  output: "output",
+export const MEDIA_KIND_LABEL: Record<MediaKind, MessageKey> = {
+  voice: "media.kind.voice",
+  music: "media.kind.music",
+  sfx: "media.kind.sfx",
+  intro: "media.kind.intro",
+  outro: "media.kind.outro",
+  clip: "media.kind.clip",
+  output: "media.kind.output",
 };
 
 type MediaContextValue = {

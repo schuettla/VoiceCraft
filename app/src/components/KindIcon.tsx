@@ -1,16 +1,19 @@
 import { Mic, Music, Zap } from "lucide-react";
 import type { GenerationKind } from "../lib/types";
 import { cn } from "@/lib/utils";
+import { useT, type MessageKey } from "@/i18n";
 
-const KINDS: Record<GenerationKind, { icon: typeof Mic; label: string }> = {
-  speech: { icon: Mic, label: "Voice" },
-  music: { icon: Music, label: "Music" },
-  sfx: { icon: Zap, label: "Sound effect" },
+const KINDS: Record<GenerationKind, { icon: typeof Mic; label: MessageKey }> = {
+  speech: { icon: Mic, label: "kind.speech" },
+  music: { icon: Music, label: "kind.music" },
+  sfx: { icon: Zap, label: "kind.sfx" },
 };
 
 /** The kind of a generation as a small icon, with the name as its tooltip text. */
 export function KindIcon({ kind, className }: { kind: GenerationKind; className?: string }) {
-  const { icon: Icon, label } = KINDS[kind] ?? KINDS.speech;
+  const t = useT();
+  const { icon: Icon, label: key } = KINDS[kind] ?? KINDS.speech;
+  const label = t(key);
   return (
     <Icon
       aria-label={label}

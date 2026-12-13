@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
+import { formatNumber, useT } from "@/i18n";
 
 const EXAMPLES = ["rain on a window", "crowd murmur", "whoosh", "keyboard typing"];
 
@@ -50,6 +51,7 @@ export function SoundFxForm({
   source?: ClipSource | null;
   onClearSource: () => void;
 }) {
+  const t = useT();
   // The last model the user picked; used only while it is still ready.
   const [remembered, setRemembered] = useRemembered<string>("voicecraft.generate.model.sfx", "");
   // What was picked in the list this visit, even if it still needs a download.
@@ -64,16 +66,16 @@ export function SoundFxForm({
     setRemembered(id);
   };
   return (
-    <div className="space-y-5">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
     <AudioModelPicker models={pool} chosen={engine} onPick={pick} onOpenModels={onOpenModels} />
     <EngineGate
       engine={engine}
       passedOver={passedOver}
       loading={loading}
-      subject="Sound effects"
-      noun="sound-effect"
+      subject={t("sfx.subject")}
+      noun={t("sfx.noun")}
       plural
-      lead={source && engine ? `Starting from a clip needs ${engine.label}.` : null}
+      lead={source && engine ? t("form.startingNeeds", { engine: engine.label }) : null}
       onOpenModels={onOpenModels}
     >
       {(ready) => (
@@ -106,6 +108,7 @@ function Form({
   source: ClipSource | null;
   onClearSource: () => void;
 }) {
+  const t = useT();
   const toast = useToast();
   const limit = Math.min(ENGINE_MAX_SECONDS, engine.max_duration_seconds ?? ENGINE_MAX_SECONDS);
   const defaultSteps = engine.default_steps ?? FALLBACK_STEPS;
@@ -153,7 +156,7 @@ function Form({
         ...(guidance && !guidanceIgnored ? { guidance: Math.min(Number(guidance), 50) } : {}),
       });
       onQueued(rows);
-      toast(rows.length > 1 ? `${rows.length} takes queued` : "Generation queued", "success");
+      toast(rows.length > 1 ? t("form.takesQueued", { count: rows.length }) : t("form.queued"), "success");
     } catch (error) {
       toast((error as Error).message, "error");
     } finally {
@@ -167,7 +170,7 @@ function Form({
         <ClipEditPanel source={source} edit={edit} limit={limit} onClear={onClearSource} />
       )}
 
-      <Field label="Describe it">
+      <Field label={t("sfx.describe")}>
         <Textarea
           rows={3}
           required
@@ -178,7 +181,7 @@ function Form({
           className="resize-y text-[15px] leading-relaxed"
         />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>Try:</span>
+          <span>{t("form.try")}</span>
           {EXAMPLES.map((example) => (
             <button
               key={example}
@@ -194,7 +197,7 @@ function Form({
 
       <div className={source ? "grid gap-4 sm:grid-cols-[7rem]" : "grid gap-4 sm:grid-cols-[minmax(0,1fr)_7rem]"}>
         {!source && (
-          <Field label={`Length — ${seconds % 1 === 0 ? seconds : seconds.toFixed(1)} s`}>
+          <Field label={t("sfx.length", { seconds: formatNumber(seconds, { maximumFractionDigits: 1 }) })}>
             <Slider
               min={1}
               max={limit}
@@ -205,7 +208,7 @@ function Form({
             />
           </Field>
         )}
-        <Field label="Takes" hint="Variations, one after another.">
+        <Field label={t("sfx.takes")} hint={t("sfx.takes.hint")}>
           <OptionSelect
             value={String(takes)}
             onChange={(value) => setTakes(Number(value))}
@@ -219,18 +222,18 @@ function Form({
 
       <details className="group rounded-md border px-3 py-2">
         <summary className="cursor-pointer text-[13px] text-muted-foreground select-none group-open:mb-3">
-          Advanced: seed, steps, guidance
+          {t("form.advanced")}
         </summary>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Seed (optional)" hint="Same seed, same take. Several takes count up from it.">
+          <Field label={t("form.seed")} hint={t("sfx.seed.hint")}>
             <Input
               value={seed}
               inputMode="numeric"
-              placeholder="random"
+              placeholder={t("form.seed.placeholder")}
               onChange={(e) => setSeed(e.target.value.replace(/\D/g, "").slice(0, 10))}
             />
           </Field>
-          <Field label="Steps" hint="More steps are slower, and sound a little cleaner.">
+          <Field label={t("form.steps")} hint={t("sfx.steps.hint")}>
             <Input
               value={steps}
               inputMode="numeric"
@@ -239,8 +242,8 @@ function Form({
             />
           </Field>
           <Field
-            label="Guidance"
-            hint={guidanceIgnored ? "This model ignores this." : "How closely it follows the text."}
+            label={t("form.guidance")}
+            hint={guidanceIgnored ? t("form.guidance.ignored") : t("sfx.guidance.hint")}
           >
             <Input
               value={guidance}
@@ -253,25 +256,29 @@ function Form({
         </div>
       </details>
 
-      <div className="flex items-end justify-end gap-3">
-        <Field label="Format" className="w-28">
-          <OptionSelect
-            value={format}
-            onChange={(value) => onFormat(value as AudioFormat)}
-            options={AUDIO_FORMATS.map((value) => ({ value, label: value.toUpperCase() }))}
-          />
-        </Field>
-        <Button type="submit" disabled={busy || !prompt.trim() || !!editing?.problem}>
+      <div className="sticky bottom-0 z-10 -mx-5 mt-1 flex items-center gap-2.5 border-t border-border bg-card/90 px-5 py-3 backdrop-blur-sm">
+        <OptionSelect
+          value={format}
+          onChange={(value) => onFormat(value as AudioFormat)}
+          className="w-24 shrink-0"
+          options={AUDIO_FORMATS.map((value) => ({ value, label: value.toUpperCase() }))}
+        />
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={busy || !prompt.trim() || !!editing?.problem}
+        >
           {busy && <SpinnerIcon />}
           {busy
-            ? "Queueing…"
+            ? t("form.queueing")
             : source
               ? takes > 1
-                ? `${EDIT_BUTTON[edit.state.mode]} ×${takes}`
-                : EDIT_BUTTON[edit.state.mode]
+                ? `${t(EDIT_BUTTON[edit.state.mode])} ×${takes}`
+                : t(EDIT_BUTTON[edit.state.mode])
               : takes > 1
-                ? `Generate ${takes} takes`
-                : "Generate"}
+                ? t("sfx.generateTakes", { count: takes })
+                : t("form.generate")}
         </Button>
       </div>
     </form>

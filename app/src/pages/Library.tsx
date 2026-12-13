@@ -3,21 +3,19 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  FileAudio,
   FilterX,
+  Library as LibraryIcon,
   MoreHorizontal,
+  Pause,
   Pencil,
+  Play,
   Star,
   UserRound,
 } from "lucide-react";
 import { api } from "../lib/api";
 import type { Generation, Profile } from "../lib/types";
-import {
-  formatBytes,
-  formatDuration,
-  formatTotal,
-  formatWhen,
-  truncate,
-} from "../lib/format";
+import { formatBytes, formatDuration, formatTotal, formatWhen, truncate } from "../lib/format";
 import {
   GROUP_LABEL,
   SORT_LABEL,
@@ -38,12 +36,20 @@ import { usePreferences } from "../lib/preferences";
 import { useRemembered } from "../lib/remember";
 import { useToast } from "../components/Toaster";
 import { useConfirm } from "../components/Confirm";
-import { TrackRow } from "../components/TrackRow";
+import { useAudio } from "../components/AudioPlayer";
+import { PeakStrip } from "../components/PeakStrip";
 import { KindIcon } from "../components/KindIcon";
 import { GenerationDetails } from "../components/GenerationDetails";
 import { LibraryStatus, type StatusCounts } from "../components/LibraryStatus";
 import type { GenerateHandoff } from "./Generate";
-import { Badge, Empty, IconButton, OptionSelect, PageHeader } from "../components/common";
+import {
+  Badge,
+  Empty,
+  IconButton,
+  OptionSelect,
+  PageHeader,
+  Segmented,
+} from "../components/common";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -54,38 +60,44 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Toggle } from "@/components/ui/toggle";
 import { DownloadIcon, FolderIcon, SearchIcon, TrashIcon } from "../components/icons";
 import { cn } from "@/lib/utils";
+import { useT, type MessageKey } from "@/i18n";
 
 const ACTIVE: Generation["status"][] = ["queued", "processing"];
 /** The backend's ceiling for one list call (`routes/generate.py` LIST_MAX). */
 const ALL_GENERATIONS = 100_000;
 
 const TABS: readonly TypeTab[] = ["all", "speech", "music", "sfx", "export"];
-const TAB_LABEL: Record<TypeTab, string> = { all: "All", ...TYPE_LABEL };
+const TAB_LABEL: Record<TypeTab, MessageKey> = { all: "library.type.all", ...TYPE_LABEL };
 const GROUPS = Object.keys(GROUP_LABEL) as GroupBy[];
 const SORTS = Object.keys(SORT_LABEL) as SortBy[];
 
-/** What the first column of the list holds, per tab. */
-const COLUMN_LABEL: Record<TypeTab, string> = {
-  all: "Clip",
-  speech: "Script",
-  music: "Style prompt",
-  sfx: "Description",
-  export: "Exported file",
+const SEARCH_PLACEHOLDER: Record<TypeTab, MessageKey> = {
+  all: "library.search.all",
+  speech: "library.search.speech",
+  music: "library.search.music",
+  sfx: "library.search.sfx",
+  export: "library.search.export",
 };
 
-const SEARCH_PLACEHOLDER: Record<TypeTab, string> = {
-  all: "Search the library…",
-  speech: "Search scripts…",
-  music: "Search prompts and lyrics…",
-  sfx: "Search descriptions…",
-  export: "Search exports…",
+const EMPTY_TAB: Record<TypeTab, MessageKey> = {
+  all: "library.empty.all",
+  speech: "library.empty.speech",
+  music: "library.empty.music",
+  sfx: "library.empty.sfx",
+  export: "library.empty.exports",
 };
 
 const NO_FILTERS = { status: "all" as StatusFilter, voiceId: "", query: "", favoritesOnly: false };
+
+/** The accent each kind of audio carries, on icons and waveforms. */
+const KIND_COLOR: Record<string, string> = {
+  speech: "var(--vc-track-voice)",
+  music: "var(--vc-track-music)",
+  sfx: "var(--vc-track-sfx)",
+  export: "var(--color-signal-teal)",
+};
 
 /**
  * Everything the app has produced — generations and exports — as one searchable,
@@ -98,9 +110,11 @@ export function LibraryPage({
   /** Send a clip or a script back to the Generate page. */
   onOpenInGenerate: (handoff: GenerateHandoff) => void;
 }) {
+  const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
   const preferences = usePreferences();
+  const audio = useAudio();
 
   const [generations, setGenerations] = useState<Generation[]>([]);
   const [exportedFiles, setExportedFiles] = useState<Awaited<ReturnType<typeof api.listAssets>>>([]);
@@ -152,7 +166,9 @@ export function LibraryPage({
   const voiceNames = useMemo(() => new Map(profiles.map((p) => [p.id, p.name])), [profiles]);
   const items = useMemo(
     () => toItems(generations, exportedFiles, voiceNames),
-    [generations, exportedFiles, voiceNames],
+    // `t` changes with the language, which re-labels deleted voices.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [generations, exportedFiles, voiceNames, t],
   );
 
   // ---- filtering -----------------------------------------------------------
@@ -168,13 +184,13 @@ export function LibraryPage({
 
   const tabCounts = useMemo(() => {
     const counts = {} as Record<TypeTab, number>;
-    for (const t of TABS) {
-      const base: Filters = { ...filters, tab: t, status: "all", favoritesOnly: t === "export" ? false : favoritesOnly };
-      counts[t] = items.filter((item) => matches(item, base)).length;
+    for (const tabId of TABS) {
+      const base: Filters = { ...filters, tab: tabId, status: "all", favoritesOnly: tabId === "export" ? false : favoritesOnly };
+      counts[tabId] = items.filter((item) => matches(item, base)).length;
     }
     return counts;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, query, favoritesOnly, voiceId]);
+  }, [items, tab, query, favoritesOnly, voiceId]);
 
   const statusCounts = useMemo<StatusCounts>(() => {
     const counts: StatusCounts = { all: 0, ready: 0, active: 0, failed: 0 };
@@ -195,7 +211,9 @@ export function LibraryPage({
 
   const groupChoices = groupOptions(tab);
   const group: GroupBy = groupChoices.includes(groupChoice) ? groupChoice : "date";
-  const groups = useMemo(() => groupItems(visible, group, sort), [visible, group, sort]);
+  // `t` is a dependency so group titles (dates, lengths) are rebuilt when the language changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => groupItems(visible, group, sort), [visible, group, sort, t]);
   const groupKey = (key: string) => `${group}:${key}`;
 
   const totalSeconds = visible.reduce((sum, item) => sum + (item.seconds ?? 0), 0);
@@ -222,7 +240,6 @@ export function LibraryPage({
     () => visible.filter((item) => selected.has(item.id)),
     [visible, selected],
   );
-  const allSelected = visible.length > 0 && selectedItems.length === visible.length;
 
   // Order of the rows actually on screen — shift-click ranges follow it.
   const rowOrder = useMemo(
@@ -232,9 +249,12 @@ export function LibraryPage({
   );
 
   function select(id: string, next: boolean, range: boolean) {
+    // Read now: the updater runs after the anchor has already moved to `id`.
+    const previous = anchor.current;
+    anchor.current = id;
     setSelected((current) => {
       const copy = new Set(current);
-      const from = anchor.current ? rowOrder.indexOf(anchor.current) : -1;
+      const from = previous ? rowOrder.indexOf(previous) : -1;
       const to = rowOrder.indexOf(id);
       if (range && from !== -1 && to !== -1) {
         for (let i = Math.min(from, to); i <= Math.max(from, to); i += 1) {
@@ -245,7 +265,38 @@ export function LibraryPage({
       else copy.delete(id);
       return copy;
     });
-    anchor.current = id;
+  }
+
+  // Radix reports the new value, not the click; the click handler runs first
+  // and leaves the shift state here.
+  const shiftHeld = useRef(false);
+  function rowCheckbox(id: string) {
+    return (
+      <Checkbox
+        checked={selected.has(id)}
+        aria-label={t("row.select")}
+        onClick={(event) => {
+          event.stopPropagation(); // the row's own shift-click must not fire too
+          shiftHeld.current = event.shiftKey;
+        }}
+        onCheckedChange={(next) => select(id, next === true, shiftHeld.current)}
+        className="shrink-0"
+      />
+    );
+  }
+
+  function selectAllCheckbox() {
+    const all = visible.length > 0 && selectedItems.length === visible.length;
+    return (
+      <Checkbox
+        checked={all ? true : selectedItems.length > 0 ? "indeterminate" : false}
+        disabled={visible.length === 0}
+        onCheckedChange={() => setSelected(all ? new Set() : new Set(visibleIds))}
+        aria-label={t("library.selectAll")}
+        title={t("library.selectAll")}
+        className="shrink-0"
+      />
+    );
   }
 
   function selectGroup(ids: string[], next: boolean) {
@@ -266,13 +317,11 @@ export function LibraryPage({
     if (!options?.skipConfirm || favorites > 0) {
       const many = targets.length > 1;
       const ok = await confirm({
-        title: many ? `Delete ${targets.length} items?` : "Delete this item?",
+        title: many ? t("library.deleteMany", { count: targets.length }) : t("library.deleteOne"),
         description:
-          `The audio ${many ? "files are" : "file is"} removed from disk and can't be recovered.` +
-          (favorites
-            ? `\n${favorites === 1 ? "1 is a favorite" : `${favorites} are favorites`}.`
-            : ""),
-        confirmLabel: "Delete",
+          (many ? t("library.deleteBody.many") : t("library.deleteBody.one")) +
+          (favorites ? `\n${t("library.favoritesNote", { count: favorites })}` : ""),
+        confirmLabel: t("common.delete"),
         destructive: true,
       });
       if (!ok) return;
@@ -282,8 +331,8 @@ export function LibraryPage({
     );
     const failed = results.filter((r) => r.status === "rejected").length;
     const done = targets.length - failed;
-    if (done > 0) toast(`Deleted ${done} item${done === 1 ? "" : "s"}`, "success");
-    if (failed > 0) toast(`${failed} could not be deleted`, "error");
+    if (done > 0) toast(t("library.deleted", { count: done }), "success");
+    if (failed > 0) toast(t("library.deleteFailed", { count: failed }), "error");
     setSelected(new Set());
     await refresh();
   }
@@ -326,7 +375,7 @@ export function LibraryPage({
       }
     }
     if (exported > 0) {
-      toast(exported === 1 ? `Exported ${last}` : `Exported ${exported} files`, "success");
+      toast(exported === 1 ? t("library.exported", { name: last }) : t("library.exportedMany", { count: exported }), "success");
       await refresh();
     }
   }
@@ -334,9 +383,9 @@ export function LibraryPage({
   async function copyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
-      toast("Copied", "success");
+      toast(t("library.copied"), "success");
     } catch {
-      toast("Couldn't copy to the clipboard", "error");
+      toast(t("library.copyFailed"), "error");
     }
   }
 
@@ -378,173 +427,270 @@ export function LibraryPage({
   }, []);
 
   // ---- rendering -----------------------------------------------------------
+  /** The little play / pause square every row starts with. */
+  function playButton(track: { id: string } | null, onPlay: () => void, enabled = true) {
+    const current = !!track && audio.track?.id === track.id;
+    const playing = current && audio.playing;
+    return (
+      <button
+        type="button"
+        disabled={!enabled}
+        onClick={(event) => {
+          event.stopPropagation();
+          onPlay();
+        }}
+        aria-label={playing ? t("player.pause") : t("player.play")}
+        className={cn(
+          "flex size-6 shrink-0 items-center justify-center rounded-sm border transition-colors disabled:opacity-35",
+          current
+            ? "border-primary bg-primary text-primary-foreground"
+            : "border-border bg-card text-foreground enabled:hover:border-primary/60",
+        )}
+      >
+        {playing ? (
+          <Pause className="size-2.5 fill-current" />
+        ) : (
+          <Play className="ml-[1px] size-2.5 fill-current" />
+        )}
+      </button>
+    );
+  }
+
   function renderRow(item: LibraryItem) {
-    const common = {
-      selected: selected.has(item.id),
-      onSelectedChange: (next: boolean, range: boolean) => select(item.id, next, range),
-    };
+    const isSel = selected.has(item.id);
+    const open = expanded.has(item.id);
 
     if (item.asset) {
       const asset = item.asset;
+      const track = { id: asset.id, path: asset.path, title: asset.name, source: { asset_id: asset.id } };
+      const current = audio.track?.id === asset.id;
       return (
-        <TrackRow
+        <div
           key={item.id}
-          {...common}
-          track={{ id: asset.id, path: asset.path, title: asset.name }}
-          meta={[
-            asset.format.toUpperCase(),
-            formatDuration(asset.duration_seconds),
-            formatBytes(asset.size_bytes),
-            formatWhen(asset.created_at),
-          ].join(" · ")}
-          actions={
-            <>
-              <IconButton label="Show file" onClick={() => reveal(asset.path)}>
-                <FolderIcon />
-              </IconButton>
-              <IconButton
-                label="Delete"
-                className="hover:text-coral-red"
-                onClick={() => deleteItems([item], { skipConfirm: true })}
-              >
-                <TrashIcon />
-              </IconButton>
-            </>
-          }
-        />
+          onClick={(event) => {
+            if (event.shiftKey && !(event.target as HTMLElement).closest("button")) select(item.id, true, true);
+          }}
+          className={cn(
+            "group flex h-10 items-center gap-3 px-4 text-xs transition-colors",
+            isSel ? "bg-(--vc-primary-soft)/50" : current ? "bg-(--vc-primary-soft)/40" : "hover:bg-accent/35",
+          )}
+        >
+          {rowCheckbox(item.id)}
+
+          {playButton(track, () =>
+            audio.play({
+              id: asset.id,
+              path: asset.path,
+              title: asset.name,
+              source: { asset_id: asset.id },
+            }),
+          )}
+          <FileAudio className="size-3.5 shrink-0 text-(--color-signal-teal)" />
+          <span className="min-w-0 flex-1 truncate font-medium text-foreground">{asset.name}</span>
+          <Badge tone="neutral" className="font-mono">
+            {asset.format?.toUpperCase()}
+          </Badge>
+          <span className="hidden w-12 shrink-0 text-right font-mono text-[10.5px] tabular-nums text-muted-foreground md:inline">
+            {asset.duration_seconds != null ? formatDuration(asset.duration_seconds) : "—"}
+          </span>
+          <span className="hidden w-16 shrink-0 text-right font-mono text-[10.5px] tabular-nums text-muted-foreground sm:inline">
+            {formatBytes(asset.size_bytes)}
+          </span>
+          <span className="hidden w-24 shrink-0 truncate text-right text-[11px] text-muted-foreground lg:inline">
+            {formatWhen(asset.created_at)}
+          </span>
+          <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+            <IconButton label={t("library.showFile")} size="icon-xs" onClick={() => reveal(asset.path)}>
+              <FolderIcon />
+            </IconButton>
+            <IconButton
+              label={t("common.delete")}
+              size="icon-xs"
+              className="hover:text-coral-red"
+              onClick={() => deleteItems([item], { skipConfirm: true })}
+            >
+              <TrashIcon />
+            </IconButton>
+          </div>
+        </div>
       );
     }
 
     const g = item.generation!;
     const done = g.status === "completed" && !!g.audio_path;
     const active = item.status === "active";
-    const open = expanded.has(item.id);
-    const textLabel = g.kind === "speech" ? "script" : "prompt";
     const profileExists = !!g.profile_id && voiceNames.has(g.profile_id);
+    const color = KIND_COLOR[g.kind] ?? KIND_COLOR.speech;
+    const track = done
+      ? {
+          id: g.id,
+          source: { generation_id: g.id },
+          path: g.audio_path!,
+          title: truncate(g.text, 120),
+          subtitle: item.voice ?? undefined,
+        }
+      : null;
 
     return (
-      <TrackRow
+      <div
         key={item.id}
-        {...common}
-        busy={active}
-        leading={tab === "all" ? <KindIcon kind={g.kind} /> : undefined}
-        title={truncate(g.text, 120)}
-        track={
-          done
-            ? {
-                id: g.id,
-                path: g.audio_path!,
-                title: truncate(g.text, 120),
-                subtitle: item.voice ?? undefined,
-              }
-            : undefined
-        }
-        badge={
-          item.status === "failed" ? (
-            <Badge tone="bad">failed</Badge>
+        className={cn("group transition-colors", isSel ? "bg-(--vc-primary-soft)/50" : "hover:bg-accent/35")}
+      >
+        <div
+          onClick={(event) => {
+            if (event.shiftKey && !(event.target as HTMLElement).closest("button")) select(item.id, true, true);
+          }}
+          className="flex h-10 items-center gap-2.5 px-4 text-xs"
+        >
+          {rowCheckbox(item.id)}
+
+          {playButton(track, () => track && audio.play(track), done)}
+
+          {tab === "all" && (
+            <KindIcon kind={g.kind} className="size-3" />
+          )}
+
+          <span
+            className={cn("min-w-0 flex-1 truncate text-[12.5px]", done ? "text-foreground" : "text-ink-200")}
+          >
+            {truncate(g.text, 140)}
+          </span>
+
+          {item.status === "failed" && (
+            <span className="max-w-[35%] truncate text-[11px] text-coral-red" title={g.error ?? undefined}>
+              {g.error ?? t("library.failedDefault")}
+            </span>
+          )}
+
+          {item.status === "failed" ? (
+            <Badge tone="bad" dot>
+              {t("library.failed")}
+            </Badge>
           ) : active ? (
-            <Badge tone="busy">{g.status}</Badge>
-          ) : undefined
-        }
-        meta={
-          item.status === "failed" ? (
-            <span className="text-coral-red">{g.error ?? "Generation failed"}</span>
-          ) : (
-            [
-              item.voice,
-              g.kind !== "speech" ? item.engine : null,
-              g.duration_seconds != null && formatDuration(g.duration_seconds),
-              g.format?.toUpperCase(),
-              formatWhen(g.created_at),
-            ]
-              .filter(Boolean)
-              .join(" · ")
-          )
-        }
-        detail={open ? <GenerationDetails generation={g} voice={item.voice} /> : undefined}
-        actions={
-          <>
-            {done && (
-              <IconButton
-                label={item.favorite ? "Remove from favorites" : "Add to favorites"}
-                aria-pressed={item.favorite}
-                onClick={() => setFavorite([g.id], !item.favorite)}
-                className={cn(item.favorite && "text-warning hover:text-warning")}
-              >
-                <Star className={cn("size-4", item.favorite && "fill-current")} />
-              </IconButton>
-            )}
-            <IconButton
-              label={open ? "Hide details" : "Show details"}
-              aria-expanded={open}
-              onClick={() => toggleIn(setExpanded, item.id)}
+            <Badge tone="busy" dot pulse={g.status === "processing"}>
+              {g.status === "processing" ? t("library.badge.processing") : t("library.badge.queued")}
+            </Badge>
+          ) : null}
+
+          {done && (
+            <span className="hidden w-20 shrink-0 opacity-75 lg:block">
+              <PeakStrip
+                source={{ generation_id: g.id }}
+                height={16}
+                color={color}
+                progress={
+                  audio.track?.id === g.id && audio.duration > 0 ? audio.time / audio.duration : 0
+                }
+              />
+            </span>
+          )}
+
+          <span className="hidden max-w-[160px] truncate font-mono text-[10.5px] text-muted-foreground md:inline">
+            {item.voice ?? item.engine}
+          </span>
+          <span className="w-10 shrink-0 text-right font-mono text-[10.5px] tabular-nums text-muted-foreground">
+            {g.duration_seconds != null ? formatDuration(g.duration_seconds) : "—"}
+          </span>
+          <span className="w-9 shrink-0 text-right font-mono text-[10px] text-muted-foreground">
+            {g.format?.toUpperCase() ?? ""}
+          </span>
+          <span className="hidden w-16 shrink-0 truncate text-right text-[11px] text-muted-foreground md:inline">
+            {formatWhen(g.created_at)}
+          </span>
+
+          {!done && <span className="size-5.5 shrink-0" aria-hidden />}
+          {done && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                void setFavorite([g.id], !item.favorite);
+              }}
+              aria-label={item.favorite ? t("library.removeFavorite") : t("library.addFavorite")}
+              aria-pressed={item.favorite}
+              className={cn(
+                "rounded-sm p-1 transition-colors",
+                item.favorite ? "text-primary" : "text-muted-foreground/50 hover:text-foreground",
+              )}
             >
-              {open ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-            </IconButton>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="More actions"
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <MoreHorizontal className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem onSelect={() => copyText(g.text)}>
-                  <Copy /> Copy {textLabel}
-                </DropdownMenuItem>
-                {g.kind === "speech" && profileExists && (
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      onOpenInGenerate({ kind: "script", profileId: g.profile_id!, text: g.text })
-                    }
-                  >
-                    <UserRound /> Use voice &amp; script
-                  </DropdownMenuItem>
-                )}
-                {g.kind !== "speech" && done && g.duration_seconds ? (
-                  <DropdownMenuItem
-                    onSelect={() =>
-                      onOpenInGenerate({
-                        kind: "clip",
-                        source: {
-                          id: g.id,
-                          kind: g.kind as "music" | "sfx",
-                          text: g.text,
-                          seconds: g.duration_seconds!,
-                        },
-                      })
-                    }
-                  >
-                    <Pencil /> Edit clip…
-                  </DropdownMenuItem>
-                ) : null}
-                {done && (
-                  <>
-                    <DropdownMenuItem onSelect={() => reveal(g.audio_path!)}>
-                      <FolderIcon /> Show file
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => exportItems([item])}>
-                      <DownloadIcon /> Export as {preferences.default_output_format.toUpperCase()}
-                    </DropdownMenuItem>
-                  </>
-                )}
-                <DropdownMenuSeparator />
+              <Star className={cn("size-3.5", item.favorite && "fill-current")} />
+            </button>
+          )}
+
+          <IconButton
+            label={open ? t("library.hideDetails") : t("library.showDetails")}
+            size="icon-xs"
+            active={open}
+            onClick={() => toggleIn(setExpanded, item.id)}
+          >
+            <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+          </IconButton>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={t("library.moreActions")}
+                className="text-muted-foreground hover:text-foreground"
+              >
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => copyText(g.text)}>
+                <Copy /> {g.kind === "speech" ? t("library.copyScript") : t("library.copyPrompt")}
+              </DropdownMenuItem>
+              {g.kind === "speech" && profileExists && (
                 <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={() => deleteItems([item], { skipConfirm: true })}
+                  onSelect={() => onOpenInGenerate({ kind: "script", profileId: g.profile_id!, text: g.text })}
                 >
-                  <TrashIcon /> Delete
+                  <UserRound /> {t("library.useVoiceScript")}
                 </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </>
-        }
-      />
+              )}
+              {g.kind !== "speech" && done && g.duration_seconds ? (
+                <DropdownMenuItem
+                  onSelect={() =>
+                    onOpenInGenerate({
+                      kind: "clip",
+                      source: {
+                        id: g.id,
+                        kind: g.kind as "music" | "sfx",
+                        text: g.text,
+                        seconds: g.duration_seconds!,
+                      },
+                    })
+                  }
+                >
+                  <Pencil /> {t("library.editClip")}
+                </DropdownMenuItem>
+              ) : null}
+              {done && (
+                <>
+                  <DropdownMenuItem onSelect={() => reveal(g.audio_path!)}>
+                    <FolderIcon /> {t("library.showFile")}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => exportItems([item])}>
+                    <DownloadIcon />
+                    {t("session.exportAs", { format: preferences.default_output_format.toUpperCase() })}
+                  </DropdownMenuItem>
+                </>
+              )}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onSelect={() => deleteItems([item], { skipConfirm: true })}>
+                <TrashIcon /> {t("common.delete")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        {open && (
+          <div className="border-t border-border/60 bg-(--vc-well) px-12 py-3">
+            <GenerationDetails generation={g} voice={item.voice} />
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -555,41 +701,76 @@ export function LibraryPage({
   const allCollapsed = groupedAndCollapsible && groups.every((g) => collapsed.has(groupKey(g.key)));
 
   return (
-    <>
+    <div className="flex h-full min-w-0 flex-col">
       <PageHeader
-        title="Library"
+        title={t("library.title")}
         description={
           visible.length === 0
-            ? "Nothing to show"
-            : `${visible.length} ${visible.length === 1 ? "item" : "items"} · ${formatTotal(totalSeconds)} of audio`
+            ? t("library.nothing")
+            : t("library.summary", { count: visible.length, total: formatTotal(totalSeconds) })
         }
-      />
+      >
+        <Segmented<TypeTab>
+          size="sm"
+          value={tab}
+          onChange={changeTab}
+          options={TABS.map((tabId) => ({
+            value: tabId,
+            label: t(TAB_LABEL[tabId]),
+            badge: tabCounts[tabId],
+          }))}
+        />
+      </PageHeader>
 
-      <div className="sticky top-0 z-10 -mx-1 space-y-3 bg-background px-1 pb-3">
-        {/* What it is: the primary split. */}
-        <Tabs value={tab} onValueChange={(next) => changeTab(next as TypeTab)} className="gap-0">
-          <div className="border-b pb-1">
-            <TabsList variant="line" className="h-9 w-full justify-start gap-5 p-0">
-              {TABS.map((t) => (
-                <TabsTrigger key={t} value={t} className="flex-none gap-1.5 px-0.5">
-                  {TAB_LABEL[t]}
-                  <span className="text-xs font-normal tabular-nums text-muted-foreground">
-                    {tabCounts[t]}
-                  </span>
-                </TabsTrigger>
-              ))}
-            </TabsList>
+      {/* Selection bar takes the place of the filters while rows are picked. */}
+      {selectedItems.length > 0 ? (
+        <div className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-(--vc-primary-border) bg-(--vc-primary-soft) px-4">
+          <div className="flex min-w-0 items-center gap-2.5 text-xs">
+            {selectAllCheckbox()}
+            <span className="font-mono font-semibold tabular-nums text-primary">
+              {t("library.selected", { count: selectedItems.length })}
+            </span>
+            <span className="hidden truncate text-muted-foreground sm:inline">
+              {t("library.rangeHint")}
+            </span>
           </div>
-        </Tabs>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[200px] flex-1">
-            <SearchIcon className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <div className="flex shrink-0 items-center gap-1.5">
+            {starrable.length > 0 && (
+              <Button
+                size="xs"
+                variant="outline"
+                onClick={() => void setFavorite(starrable.map((i) => i.id), !unstarring)}
+              >
+                <Star className={cn("size-3", unstarring && "fill-current")} />
+                {unstarring ? t("library.unfavorite") : t("library.favorite")}
+              </Button>
+            )}
+            {exportableSelected.length > 0 && (
+              <Button size="xs" variant="outline" onClick={() => void exportItems(exportableSelected)}>
+                <DownloadIcon className="size-3" />
+                {t("library.exportFormat", { format: preferences.default_output_format.toUpperCase() })}
+              </Button>
+            )}
+            <Button size="xs" variant="destructive" onClick={() => void deleteItems(selectedItems)}>
+              <TrashIcon className="size-3" />
+              {t("common.delete")}
+            </Button>
+            <Button size="xs" variant="ghost" onClick={() => setSelected(new Set())}>
+              {t("library.clear")}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border bg-card/40 px-4 py-2">
+          {selectAllCheckbox()}
+          <div className="relative min-w-[180px] max-w-xs flex-1">
+            <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground" />
             <Input
+              type="search"
               value={query}
-              placeholder={SEARCH_PLACEHOLDER[tab]}
+              placeholder={t(SEARCH_PLACEHOLDER[tab])}
               onChange={(e) => setQuery(e.target.value)}
-              className="pl-9"
+              className="h-7 pl-8 text-xs"
             />
           </div>
 
@@ -597,137 +778,107 @@ export function LibraryPage({
             <OptionSelect
               value={voiceId || "__all"}
               onChange={(value) => setVoiceId(value === "__all" ? "" : value)}
-              className="w-40"
+              className="w-auto min-w-32"
+              size="sm"
               options={[
-                { value: "__all", label: "All voices" },
+                { value: "__all", label: t("library.allVoices") },
                 ...profiles.map((p) => ({ value: p.id, label: p.name })),
               ]}
             />
           )}
 
           {!onExports && (
-            <Toggle
-              variant="outline"
-              size="sm"
-              pressed={favoritesOnly}
-              onPressedChange={setFavoritesOnly}
-              aria-label="Favorites only"
-              className="h-9 gap-1.5 px-3 text-[13px] font-normal text-muted-foreground data-[state=on]:text-warning"
-            >
-              <Star className={cn("size-4", favoritesOnly && "fill-current")} />
-              Favorites
-            </Toggle>
-          )}
-
-          <OptionSelect
-            value={group}
-            onChange={(value) => setGroupChoice(value as GroupBy)}
-            className="w-40"
-            options={groupChoices.map((g) => ({
-              value: g,
-              label: g === "none" ? GROUP_LABEL[g] : `Group by ${GROUP_LABEL[g].toLowerCase()}`,
-            }))}
-          />
-          <OptionSelect
-            value={sort}
-            onChange={(value) => setSort(value as SortBy)}
-            className="w-36"
-            options={SORTS.map((s) => ({ value: s, label: SORT_LABEL[s] }))}
-          />
-        </div>
-
-        {/* Where it stands: a separate, quieter component. Files have no status. */}
-        {!onExports && (
-          <LibraryStatus
-            counts={statusCounts}
-            value={status}
-            onChange={setStatus}
-            onClearFailed={() =>
-              deleteItems(items.filter((i) => matches(i, filters, ["status"]) && i.status === "failed"))
-            }
-          />
-        )}
-      </div>
-
-      <div className="border-y">
-        <div className="flex h-11 items-center gap-3 border-b px-2">
-          <Checkbox
-            checked={allSelected ? true : selectedItems.length > 0 ? "indeterminate" : false}
-            disabled={visible.length === 0}
-            onCheckedChange={(next) => setSelected(next === true ? new Set(visibleIds) : new Set())}
-            aria-label="Select all"
-          />
-          {selectedItems.length > 0 ? (
-            <>
-              <span className="text-[13px] text-foreground">{selectedItems.length} selected</span>
-              <div className="ml-auto flex items-center gap-2">
-                {starrable.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setFavorite(starrable.map((i) => i.id), !unstarring)}
-                  >
-                    <Star className={cn(unstarring && "fill-current")} />
-                    {unstarring ? "Unfavorite" : "Favorite"}
-                  </Button>
-                )}
-                {exportableSelected.length > 0 && (
-                  <Button size="sm" variant="outline" onClick={() => exportItems(exportableSelected)}>
-                    <DownloadIcon />
-                    Export {preferences.default_output_format.toUpperCase()}
-                  </Button>
-                )}
-                <Button size="sm" variant="destructive" onClick={() => deleteItems(selectedItems)}>
-                  Delete
-                </Button>
-                <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
-                  Clear
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {COLUMN_LABEL[tab]}
-              </span>
-              {groupedAndCollapsible && groups.length > 1 && (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  className="ml-auto text-muted-foreground"
-                  onClick={() =>
-                    setCollapsed(allCollapsed ? new Set() : new Set(groups.map((g) => groupKey(g.key))))
-                  }
-                >
-                  {allCollapsed ? "Expand all" : "Collapse all"}
-                </Button>
+            <button
+              type="button"
+              aria-pressed={favoritesOnly}
+              onClick={() => setFavoritesOnly(!favoritesOnly)}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium transition-colors",
+                favoritesOnly
+                  ? "border-(--vc-primary-border) bg-(--vc-primary-soft) text-primary"
+                  : "border-border bg-secondary/50 text-muted-foreground hover:text-foreground",
               )}
-            </>
+            >
+              <Star className={cn("size-3", favoritesOnly && "fill-current")} />
+              {t("library.favorites")}
+            </button>
           )}
-        </div>
 
-        {visible.length === 0 ? (
-          <Empty>
-            {!loaded ? (
-              "Loading your library…"
-            ) : items.length === 0 ? (
-              "Nothing generated yet — the Generate tab is where audio starts."
-            ) : anyFilter ? (
-              <>
-                {favoritesOnly && !query && status === "all"
-                  ? "No favorites here yet — star a clip with the ★ to keep it handy."
-                  : "Nothing matches those filters."}
-                <span className="mt-3 block">
-                  <Button size="sm" variant="outline" onClick={clearFilters}>
-                    <FilterX /> Clear filters
-                  </Button>
-                </span>
-              </>
-            ) : onExports ? (
-              "No exports yet. Use “Export” on any finished clip."
-            ) : (
-              `No ${TAB_LABEL[tab].toLowerCase()} yet.`
+          <div className="ml-auto flex items-center gap-2">
+            <OptionSelect
+              value={group}
+              onChange={(value) => setGroupChoice(value as GroupBy)}
+              className="w-auto min-w-36"
+              size="sm"
+              options={groupChoices.map((option) => ({ value: option, label: t(GROUP_LABEL[option]) }))}
+            />
+            {groupedAndCollapsible && groups.length > 1 && (
+              <button
+                type="button"
+                onClick={() =>
+                  setCollapsed(allCollapsed ? new Set() : new Set(groups.map((g) => groupKey(g.key))))
+                }
+                className="whitespace-nowrap px-1 text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+              >
+                {allCollapsed ? t("library.expandAll") : t("library.collapseAll")}
+              </button>
             )}
+            <OptionSelect
+              value={sort}
+              onChange={(value) => setSort(value as SortBy)}
+              className="w-auto min-w-28"
+              size="sm"
+              options={SORTS.map((option) => ({ value: option, label: t(SORT_LABEL[option]) }))}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Where it stands: a separate, quieter strip. Files have no status. */}
+      {!onExports && (
+        <LibraryStatus
+          counts={statusCounts}
+          value={status}
+          onChange={setStatus}
+          onClearFailed={() =>
+            void deleteItems(items.filter((i) => matches(i, filters, ["status"]) && i.status === "failed"))
+          }
+        />
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {visible.length === 0 ? (
+          <Empty
+            className="h-full"
+            icon={
+              onExports ? (
+                <FileAudio className="size-5" />
+              ) : favoritesOnly ? (
+                <Star className="size-5" />
+              ) : (
+                <LibraryIcon className="size-5" />
+              )
+            }
+            title={
+              !loaded
+                ? t("library.loading")
+                : items.length === 0
+                  ? t("library.empty.none")
+                  : anyFilter
+                    ? t("library.empty.filters")
+                    : t(EMPTY_TAB[tab])
+            }
+            action={
+              anyFilter && items.length > 0 ? (
+                <Button size="sm" variant="outline" onClick={clearFilters}>
+                  <FilterX className="size-3.5" /> {t("library.clearFilters")}
+                </Button>
+              ) : undefined
+            }
+          >
+            {anyFilter && items.length > 0 && favoritesOnly && !query && status === "all"
+              ? t("library.empty.favorites")
+              : undefined}
           </Empty>
         ) : (
           groups.map((g) => {
@@ -738,36 +889,40 @@ export function LibraryPage({
             return (
               <section key={g.key}>
                 {grouped && (
-                  <div className="flex h-9 items-center gap-3 border-b bg-muted/30 px-2">
+                  <div className="sticky top-0 z-10 flex h-8 items-center gap-2.5 border-b border-border/80 bg-ink-900/95 px-4 text-xs backdrop-blur-sm">
                     <Checkbox
                       checked={picked === ids.length ? true : picked > 0 ? "indeterminate" : false}
                       onCheckedChange={(next) => selectGroup(ids, next === true)}
-                      aria-label={`Select all in ${g.label}`}
+                      aria-label={t("library.selectAllIn", { group: g.label })}
                     />
                     <button
                       type="button"
                       aria-expanded={!closed}
                       onClick={() => toggleIn(setCollapsed, groupKey(g.key))}
-                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                      className="flex min-w-0 items-center gap-1.5 font-semibold text-ink-200 transition-colors hover:text-foreground"
                     >
                       {closed ? (
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+                        <ChevronRight className="size-3.5 shrink-0" />
                       ) : (
-                        <ChevronDown className="size-4 shrink-0 text-muted-foreground" />
+                        <ChevronDown className="size-3.5 shrink-0" />
                       )}
-                      <span className="truncate text-[13px] font-medium text-foreground">{g.label}</span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {g.items.length} · {formatTotal(g.seconds)}
-                      </span>
+                      <span className="truncate">{g.label}</span>
                     </button>
+                    <span className="font-mono text-[10.5px] tabular-nums text-muted-foreground">
+                      {g.items.length} · {formatTotal(g.seconds)}
+                    </span>
                   </div>
                 )}
-                {!closed && <div className="divide-y">{g.items.map(renderRow)}</div>}
+                {!closed && (
+                  <div className="divide-y divide-border/50">
+                    {g.items.map((item) => renderRow(item))}
+                  </div>
+                )}
               </section>
             );
           })
         )}
       </div>
-    </>
+    </div>
   );
 }

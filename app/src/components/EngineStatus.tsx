@@ -4,6 +4,7 @@ import { isTauri } from "@/lib/tauri";
 import { StatusDot } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { t, useT } from "@/i18n";
 
 /** Display names for the backend's engine ids (the health payload carries ids only). */
 const ENGINE_LABEL: Record<string, string> = {
@@ -27,15 +28,14 @@ type Issue = { tone: Tone; text: string; detail: string; fix?: Fix };
 /** FR13: say what the backend is doing rather than showing a blind spinner. */
 function issues(health: Health | null, reachable: boolean | null): Issue[] {
   if (reachable === null) {
-    return [{ tone: "busy", text: "Connecting to backend…", detail: "Waiting for the local engine service to answer." }];
+    return [{ tone: "busy", text: t("engine.connecting"), detail: t("engine.connecting.detail") }];
   }
   if (!reachable) {
     return [
       {
         tone: "bad",
-        text: "Backend offline — retrying",
-        detail:
-          "The local engine service isn't answering. VoiceCraft keeps retrying; if it stays offline, re-run engine setup.",
+        text: t("engine.offline"),
+        detail: t("engine.offline.detail"),
         fix: "setup",
       },
     ];
@@ -46,8 +46,8 @@ function issues(health: Health | null, reachable: boolean | null): Issue[] {
   if (!health.ffmpeg) {
     list.push({
       tone: "bad",
-      text: "ffmpeg not found",
-      detail: "Exports to MP3 / OGG / FLAC and the editor's mixdown need ffmpeg. Install it, make sure it is on PATH, then restart VoiceCraft.",
+      text: t("engine.noFfmpeg"),
+      detail: t("engine.noFfmpeg.detail"),
     });
   }
   for (const engine of health.engines) {
@@ -56,8 +56,8 @@ function issues(health: Health | null, reachable: boolean | null): Issue[] {
     if (!engine.available) {
       list.push({
         tone: "warn",
-        text: `${label(engine.name)} not installed`,
-        detail: "Its Python packages are missing, so voices on this engine can't generate. Engine setup reinstalls them.",
+        text: t("engine.notInstalled", { name: label(engine.name) }),
+        detail: t("engine.notInstalled.detail"),
         fix: "setup",
       });
     } else if (!engine.model_downloaded) {
@@ -65,8 +65,8 @@ function issues(health: Health | null, reachable: boolean | null): Issue[] {
       // a multi-gigabyte download. Say so here rather than letting it surprise them.
       list.push({
         tone: "warn",
-        text: `${label(engine.name)} model not downloaded`,
-        detail: `${engine.model ?? "Its model"} isn't on disk yet. Download it on the Models page before generating with this engine.`,
+        text: t("engine.noModel", { name: label(engine.name) }),
+        detail: t("engine.noModel.detail", { model: engine.model ?? t("engine.itsModel") }),
         fix: "models",
       });
     }
@@ -78,12 +78,12 @@ function issues(health: Health | null, reachable: boolean | null): Issue[] {
 function engineState(engine: Engine): { tone: Tone | "neutral"; text: string } {
   if (!engine.available) {
     return engine.optional
-      ? { tone: "neutral", text: "not installed (optional)" }
-      : { tone: "warn", text: "not installed" };
+      ? { tone: "neutral", text: t("engine.state.notInstalledOptional") }
+      : { tone: "warn", text: t("common.notInstalled") };
   }
-  if (!engine.model_downloaded) return { tone: "warn", text: "model not downloaded" };
-  if (engine.loaded) return { tone: "good", text: `loaded${engine.device ? ` · ${engine.device}` : ""}` };
-  return { tone: "neutral", text: "ready" };
+  if (!engine.model_downloaded) return { tone: "warn", text: t("engine.state.notDownloaded") };
+  if (engine.loaded) return { tone: "good", text: `${t("engine.state.loaded")}${engine.device ? ` · ${engine.device}` : ""}` };
+  return { tone: "neutral", text: t("engine.state.ready") };
 }
 
 /**
@@ -101,6 +101,7 @@ export function EngineStatus({
   onOpenModels: () => void;
   onRunSetup: () => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const found = issues(health, reachable);
   const loaded = health && reachable ? health.engines.filter((engine) => engine.loaded) : [];
@@ -109,9 +110,9 @@ export function EngineStatus({
     found.length > 1
       ? {
           tone: found.some((issue) => issue.tone === "bad") ? "bad" : "warn",
-          text: `${found.length} setup issues`,
+          text: t("engine.summary.issues", { count: found.length }),
         }
-      : found[0] ?? { tone: "good", text: "Ready" };
+      : found[0] ?? { tone: "good", text: t("engine.summary.ready") };
 
   function fix(kind: Fix) {
     setOpen(false);
@@ -124,7 +125,7 @@ export function EngineStatus({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex h-full min-w-0 items-center gap-x-4 overflow-hidden px-2 transition-colors hover:bg-white/[0.06] hover:text-foreground data-[state=open]:bg-white/[0.08] data-[state=open]:text-foreground"
+          className="flex h-5 min-w-0 items-center gap-x-4 overflow-hidden rounded-[5px] px-2 font-medium transition-colors hover:bg-accent hover:text-card-foreground data-[state=open]:bg-accent data-[state=open]:text-card-foreground"
         >
           <span className="flex shrink-0 items-center gap-1.5">
             <StatusDot tone={summary.tone} />
@@ -133,28 +134,30 @@ export function EngineStatus({
           {loaded.map((engine) => (
             <span key={engine.name} className="flex shrink-0 items-center gap-1.5">
               <StatusDot tone="good" />
-              {label(engine.name)} loaded{engine.device ? ` · ${engine.device}` : ""}
+              {t("engine.loadedLine", { name: label(engine.name) })}{engine.device ? ` · ${engine.device}` : ""}
             </span>
           ))}
         </button>
       </PopoverTrigger>
 
-      <PopoverContent side="top" align="start" sideOffset={6} className="w-96 p-0 text-[13px]">
+      <PopoverContent side="top" align="start" sideOffset={6} className="w-[410px] max-w-[calc(100vw-24px)] p-0 text-xs">
         <div className="flex items-baseline justify-between gap-3 border-b px-3 py-2.5">
-          <span className="font-medium text-foreground">Engine status</span>
+          <span className="font-medium text-foreground">{t("engine.panel.title")}</span>
           <span className="text-xs text-muted-foreground">
             {reachable
-              ? `Backend connected${health ? ` · v${health.version}` : ""}`
+              ? health
+                ? t("engine.panel.connectedVersion", { version: health.version })
+                : t("engine.panel.connected")
               : reachable === null
-                ? "Connecting…"
-                : "Backend offline"}
+                ? t("engine.panel.connectingShort")
+                : t("engine.panel.offlineShort")}
           </span>
         </div>
 
         {found.length > 0 ? (
-          <ul className="divide-y">
+          <ul className="space-y-2 p-3">
             {found.map((issue) => (
-              <li key={issue.text} className="space-y-1.5 px-3 py-2.5">
+              <li key={issue.text} className="vc-well space-y-1.5 rounded-md p-2.5">
                 <div className="flex items-center gap-2 font-medium text-foreground">
                   <StatusDot tone={issue.tone} />
                   {issue.text}
@@ -163,14 +166,14 @@ export function EngineStatus({
                 {issue.fix === "models" && (
                   <div className="pl-3.5">
                     <Button size="xs" variant="outline" onClick={() => fix("models")}>
-                      Open Models
+                      {t("engine.panel.openModels")}
                     </Button>
                   </div>
                 )}
                 {issue.fix === "setup" && isTauri() && (
                   <div className="pl-3.5">
                     <Button size="xs" variant="outline" onClick={() => fix("setup")}>
-                      Run engine setup
+                      {t("engine.panel.runSetup")}
                     </Button>
                   </div>
                 )}
@@ -178,19 +181,19 @@ export function EngineStatus({
             ))}
           </ul>
         ) : (
-          <p className="px-3 py-2.5 text-xs text-muted-foreground">Nothing needs attention.</p>
+          <p className="px-3 py-2.5 text-xs text-muted-foreground">{t("engine.panel.allGood")}</p>
         )}
 
         {health && reachable && health.engines.length > 0 && (
           <div className="border-t px-3 py-2.5">
-            <div className="mb-1.5 text-[11px] uppercase tracking-wide text-muted-foreground">
-              Engines
+            <div className="mb-1.5 text-[10.5px] font-semibold tracking-wider text-ink-500 uppercase">
+              {t("engine.panel.engines")}
             </div>
-            <ul className="space-y-1">
+            <ul className="vc-well divide-y rounded-md">
               {health.engines.map((engine) => {
                 const state = engineState(engine);
                 return (
-                  <li key={engine.name} className="flex items-center gap-2 text-xs">
+                  <li key={engine.name} className="flex items-center gap-2 px-2.5 py-1.5 text-[11.5px]">
                     <StatusDot tone={state.tone} />
                     <span className="min-w-0 flex-1 truncate text-foreground" title={engine.model ?? undefined}>
                       {label(engine.name)}
@@ -201,7 +204,7 @@ export function EngineStatus({
               })}
             </ul>
             <div className="mt-1.5 truncate text-[11px] text-muted-foreground" title={health.data_dir}>
-              Data: <span className="font-mono">{health.data_dir}</span>
+              {t("engine.panel.data")} <span className="font-mono">{health.data_dir}</span>
             </div>
           </div>
         )}

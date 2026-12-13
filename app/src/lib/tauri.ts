@@ -1,5 +1,6 @@
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { listen as tauriListen } from "@tauri-apps/api/event";
+import { t } from "@/i18n";
 
 /** False when the UI is opened in a plain browser (`npm run app:dev`). */
 export function isTauri(): boolean {
@@ -46,7 +47,7 @@ export interface EngineState {
 }
 
 export async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
-  if (!isTauri()) throw new Error("Only available in the desktop app.");
+  if (!isTauri()) throw new Error(t("tauri.desktopOnly"));
   return tauriInvoke<T>(command, args);
 }
 

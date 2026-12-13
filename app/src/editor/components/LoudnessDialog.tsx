@@ -7,10 +7,12 @@ import { api } from "../../lib/api";
 import { useToast } from "../../components/Toaster";
 import { useMedia } from "../MediaContext";
 import { useEditor } from "../store";
+import { formatNumber, useT } from "@/i18n";
 
 /** Measures any source in the media bin against the project's master loudness
  * target — the analyze/loudness endpoint already existed but had no UI. */
 export function LoudnessDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const editor = useEditor();
   const media = useMedia();
   const toast = useToast();
@@ -36,12 +38,12 @@ export function LoudnessDialog({ onClose }: { onClose: () => void }) {
   const withinTarget = report?.integrated_lufs != null && Math.abs(report.integrated_lufs - target) <= 1;
 
   return (
-    <Dialog onClose={onClose} title="Loudness report" footer={<Button variant="outline" onClick={onClose}>Close</Button>}>
+    <Dialog onClose={onClose} title={t("loudness.title")} footer={<Button variant="outline" onClick={onClose}>{t("common.close")}</Button>}>
       <div className="space-y-3">
-        <Field label="Source">
+        <Field label={t("loudness.source")}>
           <OptionSelect
             value={key}
-            placeholder="Nothing to measure yet"
+            placeholder={t("loudness.nothing")}
             onChange={(value) => {
               setKey(value);
               setReport(null);
@@ -50,17 +52,15 @@ export function LoudnessDialog({ onClose }: { onClose: () => void }) {
           />
         </Field>
         <Button size="sm" variant="outline" onClick={measure} disabled={!key || busy}>
-          {busy ? "Measuring…" : "Measure"}
+          {busy ? t("loudness.measuring") : t("loudness.measure")}
         </Button>
         {report && (
           <div className="space-y-1.5 border-t pt-3 text-[13px]">
-            <Row label="Integrated loudness" value={report.integrated_lufs} unit=" LUFS" />
-            <Row label="True peak" value={report.true_peak_db} unit=" dBTP" />
-            <Row label="Loudness range" value={report.loudness_range} unit=" LU" />
+            <Row label={t("loudness.integrated")} value={report.integrated_lufs} unit=" LUFS" />
+            <Row label={t("loudness.truePeak")} value={report.true_peak_db} unit=" dBTP" />
+            <Row label={t("loudness.range")} value={report.loudness_range} unit=" LU" />
             <p className={withinTarget ? "mt-1 text-pulse-green" : "mt-1 text-warning"}>
-              {withinTarget
-                ? `Within 1 LU of the ${target} LUFS master target.`
-                : `Master target is ${target} LUFS — normalize on export to match it.`}
+              {withinTarget ? t("loudness.within", { target }) : t("loudness.off", { target })}
             </p>
           </div>
         )}
@@ -73,7 +73,7 @@ function Row({ label, value, unit }: { label: string; value: number | null; unit
   return (
     <div className="flex justify-between text-foreground">
       <span className="text-muted-foreground">{label}</span>
-      <span className="font-mono">{value != null ? `${value.toFixed(1)}${unit}` : "—"}</span>
+      <span className="font-mono">{value != null ? `${formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}${unit}` : "—"}</span>
     </div>
   );
 }

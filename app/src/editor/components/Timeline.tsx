@@ -1,9 +1,8 @@
 import { useMemo, useRef } from "react";
+import { Flag, Magnet, Minus, Plus, Repeat, Scissors } from "lucide-react";
 import { formatDuration } from "../../lib/format";
-import { cx, IconButton } from "../../components/common";
-import { Separator } from "@/components/ui/separator";
+import { IconButton } from "../../components/common";
 import { Slider } from "@/components/ui/slider";
-import { LoopIcon, MagnetIcon, MarkerIcon, ScissorsIcon, ZoomInIcon, ZoomOutIcon } from "../../components/icons";
 import { useEditor } from "../store";
 import { useMedia } from "../MediaContext";
 import { useLayout } from "../useLayout";
@@ -11,8 +10,10 @@ import * as ops from "../ops";
 import { HEADER_WIDTH, MAX_ZOOM, MIN_ZOOM, RULER_HEIGHT, TRACK_HEIGHT } from "../constants";
 import { TrackLane } from "./TrackLane";
 import { IntroOutroBlock, IntroOutroPicker } from "./IntroOutroSlot";
+import { useT } from "@/i18n";
 
 export function Timeline() {
+  const t = useT();
   const editor = useEditor();
   const media = useMedia();
   const { layout } = useLayout();
@@ -114,119 +115,169 @@ export function Timeline() {
   const { intro, outro } = data;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-ink-950">
-      <div className="flex items-center gap-1 border-b bg-card px-2 py-1.5">
-        <IconButton
-          size="icon-xs"
-          label="Razor tool — click a clip to split it"
-          className={cx(editor.state.tool === "razor" && "bg-white/10 text-white")}
-          onClick={() => editor.setTool(editor.state.tool === "razor" ? "select" : "razor")}
-        >
-          <ScissorsIcon />
-        </IconButton>
-        <IconButton
-          size="icon-xs"
-          label={editor.state.snapEnabled ? "Snapping on" : "Snapping off"}
-          className={cx(editor.state.snapEnabled && "bg-white/10 text-white")}
-          onClick={() => editor.setSnap(!editor.state.snapEnabled)}
-        >
-          <MagnetIcon />
-        </IconButton>
-        <IconButton
-          size="icon-xs"
-          label={loop ? "Clear loop" : "Loop the selected range"}
-          disabled={!loop && !range}
-          className={cx(loop && "bg-white/10 text-primary")}
-          onClick={() => editor.setLoop(loop ? null : range ? { start: range.start, end: range.end } : null)}
-        >
-          <LoopIcon />
-        </IconButton>
-        <IconButton size="icon-xs" label="Add marker at playhead" onClick={() => editor.apply(ops.addMarker(data, editor.state.playhead))}>
-          <MarkerIcon />
-        </IconButton>
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-ink-900">
+      {/* Controls strip: the view's own tools, left; scale, right. */}
+      <div className="@container shrink-0 border-b border-border bg-ink-850">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-2 px-2.5 py-0.5 text-[11px]">
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          <IconButton
+            size="icon-xs"
+            label={t("timeline.razor")}
+            active={editor.state.tool === "razor"}
+            onClick={() => editor.setTool(editor.state.tool === "razor" ? "select" : "razor")}
+          >
+            <Scissors className="size-3.5" />
+          </IconButton>
+          <IconButton
+            size="icon-xs"
+            label={editor.state.snapEnabled ? t("timeline.snapOn") : t("timeline.snapOff")}
+            active={editor.state.snapEnabled}
+            onClick={() => editor.setSnap(!editor.state.snapEnabled)}
+          >
+            <Magnet className="size-3.5" />
+          </IconButton>
+          <IconButton
+            size="icon-xs"
+            label={loop ? t("timeline.clearLoop") : t("timeline.loopRange")}
+            disabled={!loop && !range}
+            active={!!loop}
+            onClick={() => editor.setLoop(loop ? null : range ? { start: range.start, end: range.end } : null)}
+          >
+            <Repeat className="size-3.5" />
+          </IconButton>
 
-        <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
+          <div className="mx-1 h-3.5 w-px shrink-0 bg-border" />
 
-        <IconButton size="icon-xs" label="Zoom out" onClick={() => editor.setZoom((z) => Math.max(MIN_ZOOM, z / 1.4))}>
-          <ZoomOutIcon />
-        </IconButton>
-        <Slider
-          min={MIN_ZOOM}
-          max={MAX_ZOOM}
-          step={1}
-          value={[zoom]}
-          onValueChange={([next]) => editor.setZoom(next)}
-          className="w-24"
-          aria-label="Zoom"
-        />
-        <IconButton size="icon-xs" label="Zoom in" onClick={() => editor.setZoom((z) => Math.min(MAX_ZOOM, z * 1.4))}>
-          <ZoomInIcon />
-        </IconButton>
-        {!intro.asset_id && (
-          <IntroOutroPicker
-            kind="intro"
-            options={media.intros}
-            onChange={(patch) => editor.apply(ops.setIntro(data, patch))}
-          />
-        )}
-        {!outro.asset_id && (
-          <IntroOutroPicker
-            kind="outro"
-            options={media.outros}
-            onChange={(patch) => editor.apply(ops.setOutro(data, patch))}
-          />
-        )}
-        <span className="ml-auto font-mono text-[11px] text-ink-400">
-          {formatDuration(layout.totalDuration)} total
-        </span>
+          {!intro.asset_id && (
+            <IntroOutroPicker
+              kind="intro"
+              options={media.intros}
+              onChange={(patch) => editor.apply(ops.setIntro(data, patch))}
+            />
+          )}
+          {!outro.asset_id && (
+            <IntroOutroPicker
+              kind="outro"
+              options={media.outros}
+              onChange={(patch) => editor.apply(ops.setOutro(data, patch))}
+            />
+          )}
+        </div>
+
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <IconButton label={t("timeline.zoomOut")} size="icon-xs" onClick={() => editor.setZoom((z) => Math.max(MIN_ZOOM, z / 1.4))}>
+            <Minus className="size-3" />
+          </IconButton>
+          <div className="w-14 @[34rem]:w-20">
+            <Slider
+              min={MIN_ZOOM}
+              max={MAX_ZOOM}
+              step={1}
+              value={[zoom]}
+              onValueChange={([next]) => editor.setZoom(next)}
+              aria-label={t("timeline.zoom")}
+            />
+          </div>
+          <IconButton label={t("timeline.zoomIn")} size="icon-xs" onClick={() => editor.setZoom((z) => Math.min(MAX_ZOOM, z * 1.4))}>
+            <Plus className="size-3" />
+          </IconButton>
+          <span className="hidden w-12 text-right font-mono text-[10px] tabular-nums text-muted-foreground @[34rem]:inline">
+            {t("timeline.pxPerSecond", { value: Math.round(zoom) })}
+          </span>
+          <div className="h-3.5 w-px bg-border" />
+          <span
+            className="font-mono text-[10.5px] tabular-nums text-ink-200"
+            title={t("timeline.total", { length: formatDuration(layout.totalDuration) })}
+          >
+            {formatDuration(layout.totalDuration)}
+          </span>
+        </div>
+      </div>
       </div>
 
-      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto" onWheel={onWheel}>
+      <div ref={scrollRef} className="relative min-h-0 flex-1 overflow-auto vc-studio-grid" onWheel={onWheel}>
         <div className="relative" style={{ width: contentWidth, height: contentHeight }}>
-          {/* ruler */}
+          {/* Ruler: the tracks bar on the left, the time scale on the right. */}
           <div
-            className="sticky top-0 z-30 flex cursor-pointer border-b border-ink-700 bg-ink-900"
+            className="sticky top-0 z-30 flex border-b border-border bg-ink-850/95"
             style={{ height: RULER_HEIGHT }}
-            onClick={seekFromEvent}
           >
-            <div className="sticky left-0 z-10 shrink-0 bg-ink-900" style={{ width: HEADER_WIDTH }} />
-            <div className="relative flex-1">
+            <div
+              className="sticky left-0 z-20 flex shrink-0 items-center justify-between gap-1 overflow-hidden border-r border-border bg-ink-850 px-2.5"
+              style={{ width: HEADER_WIDTH }}
+            >
+              <span className="vc-micro shrink-0 text-muted-foreground">{t("tracks.title")}</span>
+              <button
+                type="button"
+                onClick={() => editor.apply(ops.addMarker(data, editor.state.playhead))}
+                title={`${t("tracks.addMarker")} (M)`}
+                className="inline-flex shrink-0 items-center gap-1 rounded-sm px-1 py-0.5 text-[10px] whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground"
+              >
+                <Flag className="size-3" />
+                {t("tracks.addMarker")}
+              </button>
+            </div>
+            <div className="relative flex-1 cursor-pointer" onClick={seekFromEvent}>
               {ticks.map((t) => (
                 <div
                   key={t}
-                  className="absolute top-0 h-full border-l border-ink-700/70 pl-1 font-mono text-[10px] text-ink-500"
+                  className="pointer-events-none absolute top-0 bottom-0 border-l border-border/80 pl-1"
                   style={{ left: t * zoom }}
                 >
-                  {formatDuration(t)}
+                  <span className="font-mono text-[9.5px] tabular-nums text-muted-foreground">
+                    {formatDuration(t)}
+                  </span>
                 </div>
               ))}
+
+              {/* the loop, as a strip along the top of the scale */}
+              {loop && (
+                <div
+                  className="pointer-events-none absolute top-0 h-2 bg-lavender/80"
+                  style={{ left: loop.start * zoom, width: Math.max(2, (loop.end - loop.start) * zoom) }}
+                />
+              )}
+
               {data.markers.map((marker) => (
                 <div
                   key={marker.id}
-                  className="absolute top-0 z-10 cursor-pointer text-lavender"
-                  style={{ left: marker.time * zoom - 4 }}
-                  title={marker.label || "Marker (right-click to remove)"}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    editor.setPlayhead(marker.time);
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    editor.apply(ops.removeMarker(data, marker.id));
-                  }}
+                  className="absolute top-0 bottom-0 z-10 flex items-start"
+                  style={{ left: marker.time * zoom }}
+                  title={t("timeline.marker")}
                 >
-                  <svg width="9" height="10" viewBox="0 0 9 10">
-                    <path d="M1 0v10M1 0h6l-2 2.2L7 4.4H1" fill="currentColor" />
-                  </svg>
+                  <span className="h-full w-px bg-lavender/70" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      editor.setPlayhead(marker.time);
+                    }}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      editor.apply(ops.removeMarker(data, marker.id));
+                    }}
+                    className="mt-0.5 rounded-r-xs bg-lavender px-1 py-px text-[8.5px] font-semibold whitespace-nowrap text-black"
+                  >
+                    {marker.label || t("timeline.marker.short")}
+                  </button>
                 </div>
               ))}
             </div>
           </div>
 
+          {/* vertical grid, so a drop lands where the eye expects */}
+          {ticks.map((t) => (
+            <div
+              key={`grid-${t}`}
+              className="pointer-events-none absolute w-px bg-border/35"
+              style={{ left: HEADER_WIDTH + t * zoom, top: RULER_HEIGHT, height: lanesHeight }}
+            />
+          ))}
+
           {/* range selection */}
           {range && (
             <div
-              className="pointer-events-none absolute z-10 bg-primary/10 outline outline-1 outline-primary/40"
+              className="pointer-events-none absolute z-10 border-x border-lavender/70 bg-lavender/14"
               style={{
                 left: HEADER_WIDTH + range.start * zoom,
                 width: Math.max(1, (range.end - range.start) * zoom),
@@ -238,8 +289,8 @@ export function Timeline() {
           {/* loop range */}
           {loop && (
             <div
-              className="pointer-events-none absolute top-0 z-10 border-x-2 border-lavender/50 bg-lavender/5"
-              style={{ left: HEADER_WIDTH + loop.start * zoom, width: Math.max(1, (loop.end - loop.start) * zoom), height: contentHeight }}
+              className="pointer-events-none absolute z-10 border-x-2 border-lavender/50 bg-lavender/5"
+              style={{ left: HEADER_WIDTH + loop.start * zoom, width: Math.max(1, (loop.end - loop.start) * zoom), top: RULER_HEIGHT, height: lanesHeight }}
             />
           )}
 
@@ -287,9 +338,11 @@ export function Timeline() {
 
           {/* playhead */}
           <div
-            className="pointer-events-none absolute top-0 z-20 w-px bg-primary"
+            className="pointer-events-none absolute top-0 z-20 w-[1.5px] bg-primary"
             style={{ left: HEADER_WIDTH + editor.state.playhead * zoom, height: contentHeight }}
-          />
+          >
+            <span className="absolute -left-[4.5px] top-0 size-2.5 rotate-45 rounded-[1px] bg-primary" />
+          </div>
         </div>
       </div>
     </div>

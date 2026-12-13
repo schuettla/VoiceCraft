@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import type { AudioFormat, Engine, KittenStyle, Preferences, Settings } from "../lib/types";
 import { formatBytes, formatDuration } from "../lib/format";
-import { setCachedPreferences } from "../lib/preferences";
+import { SPEECH_LANGUAGES, setCachedPreferences } from "../lib/preferences";
 import { useToast } from "../components/Toaster";
 import { useConfirm } from "../components/Confirm";
 import { isTauri, openExternal } from "../lib/tauri";
@@ -15,30 +15,42 @@ import {
 } from "../lib/updates";
 import { ATTRIBUTIONS } from "../lib/attributions";
 import { useRemembered } from "../lib/remember";
-import { AudioLines, Cpu, HardDrive, Info, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { THEMES, THEME_META, useTheme } from "../lib/theme";
+import { AudioLines, Check, Cpu, HardDrive, Info, Languages, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { ExternalLink } from "../components/ExternalLink";
+import { BrandMark } from "../components/AppSidebar";
 import {
   Badge,
   Empty,
   Notice,
   OptionSelect,
   PageHeader,
-  Section,
   SettingRow,
   cx,
 } from "../components/common";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import {
+  LANGUAGES,
+  getSystemLanguage,
+  hasMessage,
+  languageName,
+  t as translate,
+  useLanguage,
+  useT,
+  type LanguagePreference,
+  type MessageKey,
+} from "@/i18n";
 
 /** Idle times offered for unloading models; a value saved some other way is added to the list. */
 const IDLE_MINUTES = [0, 2, 5, 10, 30, 60, 120];
 
 function idleLabel(minutes: number): string {
-  if (minutes === 0) return "Never — keep loaded";
+  if (minutes === 0) return translate("settings.idleNever");
   return minutes >= 60 && minutes % 60 === 0
-    ? `${minutes / 60} hour${minutes === 60 ? "" : "s"}`
-    : `${minutes} minutes`;
+    ? translate("fmt.hours", { count: minutes / 60 })
+    : translate("fmt.minutes", { count: minutes });
 }
 
 /** A slider with its value beside it, for the length defaults. */
@@ -49,47 +61,52 @@ function ValueSlider({
   onChange: (next: number) => void;
 }) {
   return (
-    <div className="flex w-64 items-center gap-3">
+    <div className="flex w-56 items-center gap-2.5">
       <Slider min={min} max={max} step={step} value={[value]} onValueChange={([next]) => onChange(next)} />
-      <span className="w-14 shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">{text}</span>
+      <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">{text}</span>
     </div>
   );
 }
 
-const LANGUAGES = [
-  ["en", "English"],
-  ["es", "Spanish"],
-  ["fr", "French"],
-  ["it", "Italian"],
-  ["pt", "Portuguese"],
-  ["ja", "Japanese"],
-  ["zh", "Chinese"],
-] as const;
-
 const FORMATS: AudioFormat[] = ["wav", "mp3", "ogg", "flac"];
 const MP3_BITRATES = [96, 128, 160, 192, 256, 320];
-const OGG_QUALITIES: { value: number; label: string }[] = [
-  { value: 3, label: "3 — about 112 kbps" },
-  { value: 4, label: "4 — about 128 kbps" },
-  { value: 5, label: "5 — about 160 kbps (default)" },
-  { value: 6, label: "6 — about 192 kbps" },
-  { value: 7, label: "7 — about 224 kbps" },
-  { value: 8, label: "8 — about 256 kbps" },
-  { value: 9, label: "9 — about 320 kbps" },
-  { value: 10, label: "10 — about 500 kbps, best" },
+/** Vorbis quality levels and the bitrate each is roughly worth. */
+const OGG_QUALITIES: { value: number; kbps: number }[] = [
+  { value: 3, kbps: 112 },
+  { value: 4, kbps: 128 },
+  { value: 5, kbps: 160 },
+  { value: 6, kbps: 192 },
+  { value: 7, kbps: 224 },
+  { value: 8, kbps: 256 },
+  { value: 9, kbps: 320 },
+  { value: 10, kbps: 500 },
 ];
 
+function oggLabel({ value, kbps }: { value: number; kbps: number }): string {
+  const key: MessageKey =
+    value === 5 ? "settings.ogg.qDefault" : value === 10 ? "settings.ogg.qBest" : "settings.ogg.q";
+  return translate(key, { q: value, kbps });
+}
+
+function mp3Label(kbps: number): string {
+  const key: MessageKey =
+    kbps === 192 ? "settings.kbpsDefault" : kbps === 320 ? "settings.kbpsBest" : "settings.kbps";
+  return translate(key, { kbps });
+}
+
 const CATEGORIES = [
-  { id: "hardware", label: "Hardware", icon: Cpu },
-  { id: "defaults", label: "Defaults", icon: SlidersHorizontal },
-  { id: "generation", label: "Generation", icon: AudioLines },
-  { id: "storage", label: "Storage", icon: HardDrive },
-  { id: "updates", label: "Updates", icon: RefreshCw },
-  { id: "about", label: "About", icon: Info },
-] as const satisfies readonly { id: string; label: string; icon: LucideIcon }[];
+  { id: "general", icon: Languages },
+  { id: "hardware", icon: Cpu },
+  { id: "defaults", icon: SlidersHorizontal },
+  { id: "generation", icon: AudioLines },
+  { id: "storage", icon: HardDrive },
+  { id: "updates", icon: RefreshCw },
+  { id: "about", icon: Info },
+] as const satisfies readonly { id: string; icon: LucideIcon }[];
 type CategoryId = (typeof CATEGORIES)[number]["id"];
 
 export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
+  const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -156,11 +173,9 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
 
   async function cleanup() {
     const ok = await confirm({
-      title: "Reclaim space?",
-      description:
-        "Delete temporary files and any audio no profile, generation, or asset " +
-        "points at any more?\n\nAnything still listed in the app is kept.",
-      confirmLabel: "Delete",
+      title: t("settings.reclaim.confirmTitle"),
+      description: t("settings.reclaim.confirmBody"),
+      confirmLabel: t("common.delete"),
       destructive: true,
     });
     if (!ok) return;
@@ -170,8 +185,11 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
       await refresh();
       toast(
         result.files_removed
-          ? `Removed ${result.files_removed} file(s), freed ${formatBytes(result.bytes_freed)}`
-          : "Nothing to clean up",
+          ? t("settings.reclaim.removed", {
+              count: result.files_removed,
+              size: formatBytes(result.bytes_freed),
+            })
+          : t("settings.reclaim.nothing"),
         "success",
       );
     } catch (caught) {
@@ -184,16 +202,19 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
   const categories = CATEGORIES.filter((item) => item.id !== "updates" || isTauri());
   const [category, setCategory] = useRemembered<CategoryId>(
     "voicecraft.settings.category",
-    "hardware",
+    "general",
     CATEGORIES.map((item) => item.id),
   );
 
   if (!settings) {
     return (
-      <>
-        <PageHeader title="Settings" />
-        <Empty>{error ?? "Loading…"}</Empty>
-      </>
+      <SettingsLayout categories={categories} category={category} onSelect={setCategory}>
+        {category === "general" ? (
+          <GeneralSection />
+        ) : (
+          <Empty>{error ?? t("common.loading")}</Empty>
+        )}
+      </SettingsLayout>
     );
   }
 
@@ -201,441 +222,584 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
   const totalBytes = settings.directories.reduce((sum, dir) => sum + dir.bytes, 0);
 
   return (
-    // Desktop-style preferences: a category list beside one category's settings.
+    <SettingsLayout categories={categories} category={category} onSelect={setCategory}>
+        {category === "general" && <GeneralSection />}
+
+        {category === "hardware" && (
+          <>
+            <PaneHeading title={t("settings.hardware.title")} description={t("settings.hardware.description")} />
+            <Group>
+              <SettingRow
+                label="GPU"
+                description={
+                  gpu.cuda
+                    ? gpu.device_name
+                    : t("settings.noCuda")
+                }
+              >
+                {gpu.cuda ? (
+                  <span className="flex items-center gap-2">
+                    {gpu.capability && (
+                      <span className="font-mono text-[11px] text-muted-foreground">
+                        {t("settings.compute", { capability: gpu.capability })}
+                      </span>
+                    )}
+                    <Badge tone="good" dot>CUDA</Badge>
+                  </span>
+                ) : (
+                  <Badge tone="warn">{t("settings.cpuOnly")}</Badge>
+                )}
+              </SettingRow>
+              <SettingRow label="VRAM" description={t("settings.vramAllocated")}>
+                <span className="font-mono text-xs tabular-nums text-foreground">
+                  {gpu.vram_total_bytes && gpu.vram_free_bytes != null
+                    ? `${formatBytes(gpu.vram_total_bytes - gpu.vram_free_bytes)} / ${formatBytes(gpu.vram_total_bytes)}`
+                    : "—"}
+                </span>
+              </SettingRow>
+              <SettingRow label="PyTorch">
+                <span className="font-mono text-xs text-ink-200">
+                  {gpu.torch ?? t("settings.pytorchMissing")}
+                </span>
+              </SettingRow>
+              <SettingRow label={t("settings.precision")}>
+                <span className="font-mono text-xs text-ink-200">{gpu.precision ?? "—"}</span>
+              </SettingRow>
+              <SettingRow label="ffmpeg">
+                {ffmpeg.available ? (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Badge tone="good" dot>{t("settings.ffmpegFound")}</Badge>
+                    <span className="max-w-56 truncate font-mono text-[11px] text-muted-foreground">
+                      {ffmpeg.ffmpeg_path}
+                    </span>
+                  </span>
+                ) : (
+                  <Badge tone="bad">{t("settings.ffmpegMissing")}</Badge>
+                )}
+              </SettingRow>
+              <SettingRow label={t("settings.backend")}>
+                <span className="selectable-text font-mono text-xs text-ink-200">
+                  {settings.host}:{settings.port}
+                </span>
+              </SettingRow>
+              <SettingRow
+                label={t("settings.freeVram")}
+                description={
+                  settings.engines_loaded.length
+                    ? t("settings.loaded", { list: settings.engines_loaded.join(", ") })
+                    : t("settings.noneLoaded")
+                }
+              >
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy === "unload" || settings.engines_loaded.length === 0}
+                  onClick={() => run("unload", api.unloadModels, t("settings.unloaded"))}
+                >
+                  {t("settings.freeVram")}
+                </Button>
+              </SettingRow>
+              {isTauri() && (
+                <SettingRow label={t("settings.rerunSetup")} description={t("settings.rerunSetup.description")}>
+                  <Button size="sm" variant="outline" onClick={onRunSetup}>
+                    {t("settings.rerunSetup")}
+                  </Button>
+                </SettingRow>
+              )}
+            </Group>
+            {gpu.detail && <Notice tone="warn">{gpu.detail}</Notice>}
+          </>
+        )}
+
+        {category === "defaults" && (
+          <>
+            <PaneHeading title={t("settings.defaults.title")} description={t("settings.defaults.description")} />
+            <Group>
+              <SettingRow label={t("settings.engineForProfiles")}>
+                <OptionSelect
+                  className="w-56"
+                  value={preferences.default_engine}
+                  onChange={(value) => void savePreference({ default_engine: value as Engine })}
+                  options={[
+                    { value: "qwen", label: t("settings.engine.qwen") },
+                    { value: "kitten", label: t("settings.engine.kitten") },
+                    { value: "kokoro", label: t("settings.engine.kokoro") },
+                  ]}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t("settings.speechLanguage")}
+                description={t("settings.speechLanguage.description")}
+              >
+                <OptionSelect
+                  className="w-56"
+                  value={preferences.default_language}
+                  onChange={(value) => void savePreference({ default_language: value })}
+                  options={SPEECH_LANGUAGES.map((code) => ({ value: code, label: languageName(code) }))}
+                />
+              </SettingRow>
+              <SettingRow label={t("settings.exportFormat")}>
+                <OptionSelect
+                  className="w-28"
+                  value={preferences.default_output_format}
+                  onChange={(value) =>
+                    void savePreference({ default_output_format: value as AudioFormat })
+                  }
+                  options={FORMATS.map((format) => ({ value: format, label: format.toUpperCase() }))}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t("settings.mp3Quality")}
+                description={t("settings.mp3Quality.description")}
+              >
+                <OptionSelect
+                  className="w-36"
+                  value={String(preferences.mp3_bitrate_kbps)}
+                  onChange={(value) => void savePreference({ mp3_bitrate_kbps: Number(value) })}
+                  options={[...new Set([...MP3_BITRATES, preferences.mp3_bitrate_kbps])]
+                    .sort((a, b) => a - b)
+                    .map((kbps) => ({ value: String(kbps), label: mp3Label(kbps) }))}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t("settings.oggQuality")}
+                description={t("settings.oggQuality.description")}
+              >
+                <OptionSelect
+                  className="w-36"
+                  value={String(preferences.ogg_quality)}
+                  onChange={(value) => void savePreference({ ogg_quality: Number(value) })}
+                  options={OGG_QUALITIES.map((quality) => ({
+                    value: String(quality.value),
+                    label: oggLabel(quality),
+                  }))}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t("settings.crossfade")}
+                description={t("settings.crossfade.description")}
+              >
+                <div className="flex w-56 items-center gap-2.5">
+                  <Slider
+                    min={0}
+                    max={500}
+                    step={10}
+                    value={[preferences.default_crossfade_ms]}
+                    onValueChange={([next]) => void savePreference({ default_crossfade_ms: next })}
+                  />
+                  <span className="w-12 shrink-0 text-right font-mono text-xs tabular-nums text-muted-foreground">
+                    {preferences.default_crossfade_ms} ms
+                  </span>
+                </div>
+              </SettingRow>
+            </Group>
+          </>
+        )}
+
+        {category === "generation" && (
+          <>
+            <PaneHeading title={t("settings.generation.title")} description={t("settings.generation.description")} />
+            <Group>
+              <SettingRow label={t("settings.musicLength")} description={t("settings.musicLength.description")}>
+                <ValueSlider
+                  min={10}
+                  max={300}
+                  step={5}
+                  value={preferences.default_music_seconds}
+                  text={formatDuration(preferences.default_music_seconds)}
+                  onChange={(next) => void savePreference({ default_music_seconds: next })}
+                />
+              </SettingRow>
+              <SettingRow label={t("settings.musicVocals")} description={t("settings.musicVocals.description")}>
+                <OptionSelect
+                  className="w-56"
+                  value={preferences.default_music_vocals}
+                  onChange={(value) =>
+                    void savePreference({ default_music_vocals: value as Preferences["default_music_vocals"] })
+                  }
+                  options={[
+                    { value: "instrumental", label: t("settings.instrumental") },
+                    { value: "vocals", label: t("settings.withLyrics") },
+                  ]}
+                />
+              </SettingRow>
+              <SettingRow label={t("settings.sfxLength")}>
+                <ValueSlider
+                  min={1}
+                  max={30}
+                  step={0.5}
+                  value={preferences.default_sfx_seconds}
+                  text={`${preferences.default_sfx_seconds} s`}
+                  onChange={(next) => void savePreference({ default_sfx_seconds: next })}
+                />
+              </SettingRow>
+              <SettingRow label={t("settings.sfxTakes")} description={t("settings.sfxTakes.description")}>
+                <OptionSelect
+                  className="w-28"
+                  value={String(preferences.default_sfx_takes)}
+                  onChange={(value) => void savePreference({ default_sfx_takes: Number(value) })}
+                  options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t("settings.kittenStyle")}
+                description={t("settings.kittenStyle.description")}
+              >
+                <OptionSelect
+                  className="w-36"
+                  value={preferences.default_kitten_style}
+                  onChange={(value) => void savePreference({ default_kitten_style: value as KittenStyle })}
+                  options={[
+                    { value: "stable", label: t("settings.stable") },
+                    { value: "expressive", label: t("settings.expressive") },
+                  ]}
+                />
+              </SettingRow>
+              <SettingRow
+                label={t("settings.idleUnload")}
+                description={t("settings.idleUnload.description")}
+              >
+                <OptionSelect
+                  className="w-36"
+                  value={String(preferences.idle_unload_minutes)}
+                  onChange={(value) => void savePreference({ idle_unload_minutes: Number(value) })}
+                  options={[...new Set([...IDLE_MINUTES, preferences.idle_unload_minutes])]
+                    .sort((a, b) => a - b)
+                    .map((minutes) => ({ value: String(minutes), label: idleLabel(minutes) }))}
+                />
+              </SettingRow>
+            </Group>
+          </>
+        )}
+
+        {category === "storage" && (
+          <>
+            <PaneHeading
+              title={t("settings.storage.title")}
+              description={
+                settings.free_bytes != null
+                  ? t("settings.storage.sizeFree", {
+                      size: formatBytes(totalBytes),
+                      free: formatBytes(settings.free_bytes),
+                    })
+                  : t("settings.storage.size", { size: formatBytes(totalBytes) })
+              }
+            />
+            <Group>
+              <SettingRow
+                label={t("settings.dataFolder")}
+                description={
+                  <span className="selectable-text font-mono text-[11px]">{settings.data_dir}</span>
+                }
+              >
+                <Button size="xs" variant="secondary" onClick={() => void api.openDirectory("data")}>
+                  {t("common.open")}
+                </Button>
+              </SettingRow>
+
+              {settings.directories.map((directory) => (
+                <SettingRow
+                  key={directory.key}
+                  label={
+                    hasMessage(`dir.${directory.key}`)
+                      ? t(`dir.${directory.key}` as MessageKey)
+                      : directory.label
+                  }
+                  description={
+                    <span className="font-mono text-[10.5px]">
+                      {t("fmt.files", { count: directory.files })} · {formatBytes(directory.bytes)}
+                    </span>
+                  }
+                >
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => void api.openDirectory(directory.key)}
+                  >
+                    {t("common.open")}
+                  </Button>
+                </SettingRow>
+              ))}
+
+              <SettingRow label={t("settings.reclaim")} description={t("settings.reclaim.hint")}>
+                <Button size="sm" variant="secondary" disabled={busy === "cleanup"} onClick={cleanup}>
+                  {t("settings.reclaim")}
+                </Button>
+              </SettingRow>
+              <SettingRow
+                label={t("settings.database")}
+                description={
+                  <span className="selectable-text font-mono text-[10.5px]">
+                    {settings.db_path} · {formatBytes(settings.db_bytes)}
+                  </span>
+                }
+              >
+                <Badge tone="good" dot>{t("settings.databaseHealthy")}</Badge>
+              </SettingRow>
+            </Group>
+          </>
+        )}
+
+        {category === "updates" && (
+          <>
+            <PaneHeading title={t("settings.updates.title")} description={t("settings.updates.description")} />
+            <Group>
+              <SettingRow
+                label={t("settings.updates.check")}
+                description={
+                  update
+                    ? update.newer
+                      ? t("settings.updates.available", { latest: update.latest, current: update.current })
+                      : t("settings.updates.upToDate", { current: update.current })
+                    : t("settings.updates.looks")
+                }
+              >
+                <div className="flex items-center gap-2">
+                  {update?.newer && (
+                    <Button
+                      size="sm"
+                      onClick={() =>
+                        openExternal(update.url).catch((error: Error) => toast(error.message, "error"))
+                      }
+                    >
+                      {t("settings.updates.downloadVersion", { version: update.latest })}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={busy === "update"}
+                    onClick={() => void checkUpdates()}
+                  >
+                    <RefreshCw className="size-3.5" />
+                    {busy === "update" ? t("settings.updates.checking") : t("settings.updates.checkNow")}
+                  </Button>
+                </div>
+              </SettingRow>
+              <SettingRow
+                label={t("settings.updates.onStartup")}
+                description={t("settings.updates.onStartup.description")}
+              >
+                <Switch
+                  checked={autoUpdates}
+                  onCheckedChange={(next) => {
+                    setAutoUpdates(next);
+                    setAutoCheckEnabled(next);
+                  }}
+                />
+              </SettingRow>
+            </Group>
+          </>
+        )}
+
+        {category === "about" && (
+          <>
+            <div className="flex items-center gap-3.5 rounded-lg border border-border bg-card p-4 vc-raised">
+              <BrandMark className="size-10" />
+              <div>
+                <h2 className="vc-heading text-base font-semibold text-foreground">
+                  {t("settings.about.name")}
+                </h2>
+                <p className="text-xs text-muted-foreground">{t("settings.about.tagline")}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{t("settings.about.description")}</p>
+              </div>
+            </div>
+
+            <Notice tone="privacy" title={t("settings.about.privacyTitle")}>
+              {t("settings.about.privacy")}
+            </Notice>
+
+            <div className="space-y-2">
+              <h3 className="vc-micro text-muted-foreground">{t("settings.about.credits")}</h3>
+              <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-card">
+                {ATTRIBUTIONS.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-foreground">{item.name}</div>
+                      {item.credit && <div className="text-[11.5px] text-foreground">{item.credit}</div>}
+                      <div className="truncate text-[11px] text-muted-foreground">
+                        {t(item.role)} · {item.license}
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <ExternalLink
+                        href={item.licenseUrl}
+                        className="inline-flex items-center gap-1 text-[11px] text-primary hover:underline"
+                      >
+                        {t("settings.about.license")}
+                      </ExternalLink>
+                      <ExternalLink
+                        href={item.sourceUrl}
+                        className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground"
+                      >
+                        {t("settings.about.modelPage")}
+                      </ExternalLink>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {t("settings.about.conditions")}
+              </p>
+            </div>
+          </>
+        )}
+    </SettingsLayout>
+  );
+}
+
+/** The heading above a group of settings: a title and one line of context. */
+function PaneHeading({ title, description }: { title: string; description?: React.ReactNode }) {
+  return (
+    <div>
+      <h2 className="vc-heading text-base font-semibold text-foreground">{title}</h2>
+      {description && <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{description}</p>}
+    </div>
+  );
+}
+
+/** One card holding a run of SettingRows, divided by hairlines. */
+function Group({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className={cx("rounded-lg border border-border bg-card px-4", className)}>{children}</div>
+  );
+}
+
+/** Desktop-style preferences: a category list beside one category's settings. */
+function SettingsLayout({
+  categories,
+  category,
+  onSelect,
+  children,
+}: {
+  categories: readonly (typeof CATEGORIES)[number][];
+  category: CategoryId;
+  onSelect: (next: CategoryId) => void;
+  children: React.ReactNode;
+}) {
+  const t = useT();
+  return (
     <div className="flex h-full min-h-0">
-      <PageHeader
-        title="Settings"
-        description="What VoiceCraft is running on and where it keeps things. Model downloads and their storage live on the Models page."
-      />
+      <PageHeader title={t("settings.title")} description={t("settings.description")} />
 
       <nav
-        aria-label="Settings categories"
-        className="w-52 shrink-0 space-y-0.5 overflow-y-auto border-r bg-sidebar p-2"
+        aria-label={t("settings.categories")}
+        className="w-52 shrink-0 space-y-0.5 overflow-y-auto border-r border-border bg-card/40 p-2.5"
       >
         {categories.map((item) => (
           <button
             key={item.id}
             type="button"
             aria-current={category === item.id ? "page" : undefined}
-            onClick={() => setCategory(item.id)}
+            onClick={() => onSelect(item.id)}
             className={cx(
-              "flex h-8 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
+              "flex w-full items-center gap-2.5 rounded-md border px-3 py-2 text-left text-[13px] font-medium transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
               category === item.id
-                ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                : "text-sidebar-foreground hover:bg-sidebar-accent/60",
+                ? "border-border bg-secondary text-foreground [&_svg]:text-primary"
+                : "border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground [&_svg]:text-muted-foreground",
             )}
           >
             <item.icon />
-            {item.label}
+            {t(`settings.cat.${item.id}`)}
           </button>
         ))}
       </nav>
 
       {/* The pane scrolls at full width; its content keeps a readable measure so
           labels and their controls don't drift apart on a wide window. */}
-      <div className="min-w-0 flex-1 overflow-y-auto px-8 py-6">
-        <div className="max-w-3xl">
-        {category === "hardware" && (
-            <Section title="Hardware" description="What the engines found on this machine">
-              <dl className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
-                <Row label="GPU">
-                  {gpu.cuda ? (
-                    <span className="flex flex-wrap items-center gap-2">
-                      {gpu.device_name}
-                      <Badge tone="good">CUDA</Badge>
-                      {gpu.capability && (
-                        <span className="text-muted-foreground">compute {gpu.capability}</span>
-                      )}
-                    </span>
-                  ) : (
-                    <Badge tone="warn">no CUDA device</Badge>
-                  )}
-                </Row>
-                <Row label="VRAM">
-                  {gpu.vram_total_bytes
-                    ? `${formatBytes(gpu.vram_free_bytes)} free of ${formatBytes(gpu.vram_total_bytes)}`
-                    : "—"}
-                </Row>
-                <Row label="PyTorch">{gpu.torch ?? "not installed"}</Row>
-                <Row label="Precision">{gpu.precision ?? "—"}</Row>
-                <Row label="ffmpeg">
-                  {ffmpeg.available ? (
-                    <span className="flex items-center gap-2">
-                      <Badge tone="good">found</Badge>
-                      <span className="truncate font-mono text-[11px] text-muted-foreground">
-                        {ffmpeg.ffmpeg_path}
-                      </span>
-                    </span>
-                  ) : (
-                    <Badge tone="bad">not found — trim, assemble and convert will fail</Badge>
-                  )}
-                </Row>
-                <Row label="Backend">
-                  <span className="font-mono text-[11px]">
-                    {settings.host}:{settings.port}
-                  </span>
-                </Row>
-              </dl>
-
-              {gpu.detail && <Notice tone="warn">{gpu.detail}</Notice>}
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy === "unload" || settings.engines_loaded.length === 0}
-                  onClick={() =>
-                    run("unload", api.unloadModels, "Models unloaded — VRAM released")
-                  }
-                >
-                  Free VRAM
-                </Button>
-                <span className="text-xs text-muted-foreground">
-                  {settings.engines_loaded.length
-                    ? `Loaded: ${settings.engines_loaded.join(", ")}. Unloading frees the GPU; the next generation reloads them.`
-                    : "No model is loaded right now."}
-                </span>
-                {isTauri() && (
-                  <Button size="sm" variant="outline" className="ml-auto" onClick={onRunSetup}>
-                    Re-run setup
-                  </Button>
-                )}
-              </div>
-            </Section>
-        )}
-        {category === "defaults" && (
-            <Section
-              title="Defaults"
-              description="What new profiles and exports start from — change any of them per job"
-            >
-              <div>
-                <SettingRow label="Engine for new profiles">
-                  <OptionSelect
-                    className="w-64"
-                    value={preferences.default_engine}
-                    onChange={(value) => void savePreference({ default_engine: value as Engine })}
-                    options={[
-                      { value: "qwen", label: "Qwen3-TTS — voice cloning" },
-                      { value: "kitten", label: "KittenTTS 2 — cloning + presets" },
-                      { value: "kokoro", label: "Kokoro — preset voices" },
-                    ]}
-                  />
-                </SettingRow>
-                <SettingRow label="Language">
-                  <OptionSelect
-                    className="w-64"
-                    value={preferences.default_language}
-                    onChange={(value) => void savePreference({ default_language: value })}
-                    options={LANGUAGES.map(([code, label]) => ({ value: code, label }))}
-                  />
-                </SettingRow>
-                <SettingRow label="Export format">
-                  <OptionSelect
-                    className="w-64"
-                    value={preferences.default_output_format}
-                    onChange={(value) =>
-                      void savePreference({ default_output_format: value as AudioFormat })
-                    }
-                    options={FORMATS.map((format) => ({
-                      value: format,
-                      label: format.toUpperCase(),
-                    }))}
-                  />
-                </SettingRow>
-                <SettingRow
-                  label="MP3 quality"
-                  description="Bitrate for every MP3 made or exported. Higher sounds better and makes bigger files. Applies from the next export."
-                >
-                  <OptionSelect
-                    className="w-64"
-                    value={String(preferences.mp3_bitrate_kbps)}
-                    onChange={(value) => void savePreference({ mp3_bitrate_kbps: Number(value) })}
-                    options={[...new Set([...MP3_BITRATES, preferences.mp3_bitrate_kbps])]
-                      .sort((a, b) => a - b)
-                      .map((kbps) => ({
-                        value: String(kbps),
-                        label: `${kbps} kbps${kbps === 192 ? " (default)" : kbps === 320 ? " — best" : ""}`,
-                      }))}
-                  />
-                </SettingRow>
-                <SettingRow
-                  label="OGG quality"
-                  description="Vorbis quality level for every OGG made or exported. WAV and FLAC are lossless, so they have nothing to set."
-                >
-                  <OptionSelect
-                    className="w-64"
-                    value={String(preferences.ogg_quality)}
-                    onChange={(value) => void savePreference({ ogg_quality: Number(value) })}
-                    options={OGG_QUALITIES.map(({ value, label }) => ({
-                      value: String(value),
-                      label,
-                    }))}
-                  />
-                </SettingRow>
-                <SettingRow
-                  label="Crossfade"
-                  description="Applied between segments when assembling an episode."
-                >
-                  <div className="flex w-64 items-center gap-3">
-                    <Slider
-                      min={0}
-                      max={500}
-                      step={10}
-                      value={[preferences.default_crossfade_ms]}
-                      onValueChange={([next]) =>
-                        void savePreference({ default_crossfade_ms: next })
-                      }
-                    />
-                    <span className="w-14 shrink-0 text-right text-[13px] tabular-nums text-muted-foreground">
-                      {preferences.default_crossfade_ms} ms
-                    </span>
-                  </div>
-                </SettingRow>
-              </div>
-            </Section>
-        )}
-        {category === "generation" && (
-            <Section
-              title="Music, sound effects and voices"
-              description="Where the Generate forms start, and how long models stay in memory. Each form can still change them per job."
-            >
-              <div>
-                <SettingRow
-                  label="Music length"
-                  description="Clamped to what the chosen model makes on this machine."
-                >
-                  <ValueSlider
-                    min={10}
-                    max={300}
-                    step={5}
-                    value={preferences.default_music_seconds}
-                    text={formatDuration(preferences.default_music_seconds)}
-                    onChange={(next) => void savePreference({ default_music_seconds: next })}
-                  />
-                </SettingRow>
-                <SettingRow label="Music vocals" description="Models that can't sing stay instrumental.">
-                  <OptionSelect
-                    className="w-64"
-                    value={preferences.default_music_vocals}
-                    onChange={(value) =>
-                      void savePreference({ default_music_vocals: value as Preferences["default_music_vocals"] })
-                    }
-                    options={[
-                      { value: "instrumental", label: "Instrumental" },
-                      { value: "vocals", label: "With lyrics" },
-                    ]}
-                  />
-                </SettingRow>
-                <SettingRow label="Sound effect length">
-                  <ValueSlider
-                    min={1}
-                    max={30}
-                    step={0.5}
-                    value={preferences.default_sfx_seconds}
-                    text={`${preferences.default_sfx_seconds} s`}
-                    onChange={(next) => void savePreference({ default_sfx_seconds: next })}
-                  />
-                </SettingRow>
-                <SettingRow
-                  label="Sound effect takes"
-                  description="Variations made one after another. Each one takes as long as a single clip."
-                >
-                  <OptionSelect
-                    className="w-64"
-                    value={String(preferences.default_sfx_takes)}
-                    onChange={(value) => void savePreference({ default_sfx_takes: Number(value) })}
-                    options={[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }))}
-                  />
-                </SettingRow>
-                <SettingRow
-                  label="KittenTTS 2 style"
-                  description="Expressive is livelier but a little less steady."
-                >
-                  <OptionSelect
-                    className="w-64"
-                    value={preferences.default_kitten_style}
-                    onChange={(value) => void savePreference({ default_kitten_style: value as KittenStyle })}
-                    options={[
-                      { value: "stable", label: "Stable" },
-                      { value: "expressive", label: "Expressive" },
-                    ]}
-                  />
-                </SettingRow>
-                <SettingRow
-                  label="Unload models when idle"
-                  description="Frees the GPU after this long without a job. The next job then reloads the model, which takes from seconds to about a minute."
-                >
-                  <OptionSelect
-                    className="w-64"
-                    value={String(preferences.idle_unload_minutes)}
-                    onChange={(value) => void savePreference({ idle_unload_minutes: Number(value) })}
-                    options={[...new Set([...IDLE_MINUTES, preferences.idle_unload_minutes])]
-                      .sort((a, b) => a - b)
-                      .map((minutes) => ({ value: String(minutes), label: idleLabel(minutes) }))}
-                  />
-                </SettingRow>
-              </div>
-            </Section>
-        )}
-        {category === "storage" && (
-            <Section
-              title="Storage"
-              description={`${formatBytes(totalBytes)} in the data folder${
-                settings.free_bytes != null
-                  ? ` · ${formatBytes(settings.free_bytes)} free on disk`
-                  : ""
-              }`}
-              actions={
-                <Button size="sm" variant="outline" onClick={() => void api.openDirectory("data")}>
-                  Open folder
-                </Button>
-              }
-            >
-              <p className="truncate font-mono text-xs text-muted-foreground" title={settings.data_dir}>
-                {settings.data_dir}
-              </p>
-
-              <ul className="divide-y border-y">
-                {settings.directories.map((directory) => (
-                  <li key={directory.key} className="flex items-center gap-3 px-2 py-2.5">
-                    <span className="flex-1 text-sm text-foreground">{directory.label}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {directory.files} file{directory.files === 1 ? "" : "s"} ·{" "}
-                      {formatBytes(directory.bytes)}
-                    </span>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => void api.openDirectory(directory.key)}
-                    >
-                      Open
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button size="sm" variant="outline" disabled={busy === "cleanup"} onClick={cleanup}>
-                  Reclaim space
-                </Button>
-                <span className="text-xs text-muted-foreground">
-                  Deletes scratch files and orphans — audio the app no longer lists.
-                  Everything you can still see stays.
-                </span>
-              </div>
-
-              <p className="text-xs text-muted-foreground">
-                Database: <span className="font-mono">{settings.db_path}</span> ·{" "}
-                {formatBytes(settings.db_bytes)}
-              </p>
-            </Section>
-        )}
-        {category === "updates" && (
-            <Section
-              title="Updates"
-              description="VoiceCraft only tells you when a new version is out; you download and install it yourself."
-            >
-              <div>
-                <SettingRow
-                  label="Check for updates"
-                  description={
-                    update
-                      ? update.newer
-                        ? `Version ${update.latest} is available — you have ${update.current}.`
-                        : `You're up to date (${update.current}).`
-                      : "Looks at VoiceCraft's GitHub releases page."
-                  }
-                >
-                  <div className="flex items-center gap-2">
-                    {update?.newer && (
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          openExternal(update.url).catch((error: Error) =>
-                            toast(error.message, "error"),
-                          )
-                        }
-                      >
-                        Download {update.latest}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy === "update"}
-                      onClick={() => void checkUpdates()}
-                    >
-                      {busy === "update" ? "Checking…" : "Check now"}
-                    </Button>
-                  </div>
-                </SettingRow>
-                <SettingRow
-                  label="Check on startup"
-                  description="At most once a day. Sends a request to GitHub; nothing about you or your projects."
-                >
-                  <Switch
-                    checked={autoUpdates}
-                    onCheckedChange={(next) => {
-                      setAutoUpdates(next);
-                      setAutoCheckEnabled(next);
-                    }}
-                  />
-                </SettingRow>
-              </div>
-            </Section>
-        )}
-        {category === "about" && (
-          <>
-            <Section
-              title="About"
-              description="VoiceCraft is MIT licensed. It ships no model weights: each one is downloaded from its authors, and its license applies to you."
-            >
-              <ul className="divide-y border-y">
-                {ATTRIBUTIONS.map((item) => (
-                  <li key={item.name} className="space-y-0.5 px-2 py-3">
-                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-                      <span className="text-sm font-medium text-foreground">{item.name}</span>
-                      <span className="text-xs text-muted-foreground">{item.role}</span>
-                    </div>
-                    {item.credit && <p className="text-[13px] text-foreground">{item.credit}</p>}
-                    <p className="text-xs text-muted-foreground">
-                      License:{" "}
-                      <ExternalLink href={item.licenseUrl} className="text-muted-foreground">
-                        {item.license}
-                      </ExternalLink>
-                      {" · "}
-                      <ExternalLink href={item.sourceUrl} className="text-muted-foreground">
-                        Model page
-                      </ExternalLink>
-                    </p>
-                  </li>
-                ))}
-              </ul>
-              <p className="text-xs text-muted-foreground">
-                Some licenses (KittenTTS 2 and Stability AI's) set conditions such as a
-                revenue limit or an attribution. The Models page shows each model's license
-                before you download it, and the full terms are at the links above.
-              </p>
-            </Section>
-
-            <p className="pb-2 text-xs text-muted-foreground">
-              VoiceCraft keeps everything on this machine. The only network traffic is
-              model downloads, which you start yourself on the Models page, and the
-              optional update check under Updates.
-            </p>
-          </>
-        )}
-        </div>
+      <div className="min-w-0 flex-1 overflow-y-auto px-7 py-6">
+        <div className="mx-auto max-w-2xl space-y-5">{children}</div>
       </div>
     </div>
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+/**
+ * The interface language. It lives in the browser, not the backend, so this
+ * section works even while the engine is offline — which is when a readable
+ * interface matters most.
+ */
+function GeneralSection() {
+  const t = useT();
+  const { preference, setPreference } = useLanguage();
+  const system = LANGUAGES.find((language) => language.code === getSystemLanguage());
   return (
-    <div className="min-w-0">
-      <dt className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm text-foreground">{children}</dd>
+    <>
+      <PaneHeading title={t("settings.general.title")} description={t("settings.general.description")} />
+      <Group>
+        <SettingRow
+          label={t("settings.interfaceLanguage")}
+          description={t("settings.interfaceLanguage.description")}
+        >
+          <OptionSelect
+            className="w-56"
+            value={preference}
+            onChange={(value) => setPreference(value as LanguagePreference)}
+            options={[
+              {
+                value: "system",
+                label: t("settings.language.system", { language: system?.name ?? "" }),
+              },
+              ...LANGUAGES.map((language) => ({ value: language.code, label: language.name })),
+            ]}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t("settings.theme")}
+          description={t("settings.theme.description")}
+          className="flex-col items-stretch gap-2.5"
+        >
+          <ThemePicker />
+        </SettingRow>
+      </Group>
+    </>
+  );
+}
+
+/** Live colour previews; clicking one repaints the whole window at once. */
+function ThemePicker() {
+  const t = useT();
+  const { theme, setTheme } = useTheme();
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={t("settings.theme")}>
+      {THEMES.map((id) => {
+        const meta = THEME_META[id];
+        const active = theme === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={active}
+            onClick={() => setTheme(id)}
+            className={cx(
+              "w-[8.25rem] overflow-hidden rounded-md border text-left transition-colors",
+              active
+                ? "border-(--vc-primary-border) bg-(--vc-primary-soft)"
+                : "border-border bg-secondary hover:border-ink-500",
+            )}
+          >
+            <span
+              className="flex h-10 items-end gap-1 border-b px-2 pb-1.5"
+              style={{ backgroundColor: meta.background, borderColor: meta.border }}
+              aria-hidden
+            >
+              <span className="mr-auto h-1.5 w-6 rounded-full" style={{ backgroundColor: meta.card }} />
+              <span className="h-1.5 w-3 rounded-full" style={{ backgroundColor: meta.primary }} />
+              <span className="h-4 w-1 rounded-full" style={{ backgroundColor: meta.primary }} />
+              <span className="size-1.5 rounded-full" style={{ backgroundColor: meta.card }} />
+            </span>
+            <span className="flex items-center gap-1 px-2 py-1.5">
+              <span className="truncate text-[11.5px] font-medium text-foreground">
+                {t(`settings.theme.${id}`)}
+              </span>
+              {active && <Check className="ml-auto size-3.5 shrink-0 text-primary" />}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 }

@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { Engine, Generation, Health, Profile } from "../lib/types";
 import { formatBytes, formatWhen } from "../lib/format";
-import { usePreferences } from "../lib/preferences";
+import { SPEECH_LANGUAGES, usePreferences } from "../lib/preferences";
+import { languageName, useT, type MessageKey } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { useAudio } from "../components/AudioPlayer";
-import { TrackRow } from "../components/TrackRow";
+import { VoiceAvatar } from "../components/VoiceAvatar";
+
 import { useToast } from "../components/Toaster";
 import { useConfirm } from "../components/Confirm";
 import {
@@ -15,6 +18,7 @@ import {
   Notice,
   OptionSelect,
   PageHeader,
+  Segmented,
 } from "../components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,27 +30,18 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Plus } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Check, Loader2, Pause, Play, Plus, RefreshCw, Search, Upload, Users, Volume2 } from "lucide-react";
 import { SpinnerIcon, TrashIcon } from "../components/icons";
-
-const LANGUAGES = [
-  ["en", "English"],
-  ["es", "Spanish"],
-  ["fr", "French"],
-  ["it", "Italian"],
-  ["pt", "Portuguese"],
-  ["ja", "Japanese"],
-  ["zh", "Chinese"],
-] as const;
 
 const DEFAULT_KITTEN_VOICE = "Bruno";
 
-const ENGINE_HINTS: Record<Engine, string> = {
-  qwen: "Qwen3-TTS clones zero-shot from your reference clip. Uses CUDA when available.",
-  kokoro: "Kokoro cannot clone — it selects one of ~50 built-in voices. Fast, CPU-only.",
-  kitten:
-    "KittenTTS 2 clones from a 5–30 s clip plus its transcript, or speaks with one of 115 built-in voices, in 20 languages. Wants a CUDA GPU; on CPU it is far slower than real time.",
-};
+/** The three speech engines, as cards: what each one is good at, in one line. */
+const ENGINE_CARDS: { id: Engine; name: string; hint: MessageKey }[] = [
+  { id: "qwen", name: "Qwen3-TTS", hint: "profiles.card.qwen" },
+  { id: "kitten", name: "KittenTTS 2", hint: "profiles.card.kitten" },
+  { id: "kokoro", name: "Kokoro", hint: "profiles.card.kokoro" },
+];
 
 /** "AirportAnnouncer" → "Airport Announcer", for KittenTTS 2's CamelCase voice names. */
 function spaced(voice: string): string {
@@ -59,6 +54,7 @@ function inFlight(profile: Profile): boolean {
 }
 
 export function ProfilesPage({ health }: { health: Health | null }) {
+  const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
   const [creating, setCreating] = useState(false);
@@ -74,6 +70,7 @@ export function ProfilesPage({ health }: { health: Health | null }) {
   const engine = chosenEngine ?? preferences.default_engine;
   const language = chosenLanguage ?? preferences.default_language;
   const [chosenVoice, setPresetVoice] = useState<string | null>(null);
+  const [presetSearch, setPresetSearch] = useState("");
   // A KittenTTS 2 profile is a clone *or* a preset, never both.
   const [kittenMode, setKittenMode] = useState<"clone" | "preset">("clone");
   const [sampleText, setSampleText] = useState("");
@@ -89,6 +86,12 @@ export function ProfilesPage({ health }: { health: Health | null }) {
       : voices.includes(DEFAULT_KITTEN_VOICE) && engine === "kitten"
         ? DEFAULT_KITTEN_VOICE
         : (voices[0] ?? "");
+
+  const shownPresets = useMemo(() => {
+    const query = presetSearch.trim().toLowerCase();
+    if (!query) return voices;
+    return voices.filter((voice) => voice.toLowerCase().includes(query));
+  }, [voices, presetSearch]);
 
   const refresh = useCallback(async () => {
     try {
@@ -137,27 +140,26 @@ export function ProfilesPage({ health }: { health: Health | null }) {
       form.set("engine", engine);
       form.set("language", language);
       if (usesPreset) {
-        if (!presetVoice) throw new ApiError("Choose a preset voice first.", 400);
+        if (!presetVoice) throw new ApiError(t("profiles.err.preset"), 400);
         form.set("preset_voice", presetVoice);
       } else {
-        if (!sample) throw new ApiError("Choose a reference audio sample first.", 400);
+        if (!sample) throw new ApiError(t("profiles.err.sample"), 400);
         // KittenTTS 2 would otherwise download Whisper (~3 GB) to transcribe it.
         if (engine === "kitten" && !sampleText.trim()) {
-          throw new ApiError("KittenTTS 2 needs the transcript of the sample.", 400);
+          throw new ApiError(t("profiles.err.transcript"), 400);
         }
         form.set("sample", sample);
         if (sampleText.trim()) form.set("sample_text", sampleText.trim());
       }
       await api.createProfile(form);
       toast(
-        usesPreset
-          ? `Profile “${name}” created`
-          : `Cloning “${name}” — the voice print is being extracted`,
+        usesPreset ? t("profiles.created", { name }) : t("profiles.cloning", { name }),
         "success",
       );
       setName("");
       setSample(null);
       setSampleText("");
+      setPresetSearch("");
       if (fileInput.current) fileInput.current.value = "";
       setCreating(false);
       await refresh();
@@ -170,9 +172,9 @@ export function ProfilesPage({ health }: { health: Health | null }) {
 
   async function remove(profile: Profile) {
     const ok = await confirm({
-      title: `Delete “${profile.name}”?`,
-      description: "The voice profile is removed. Past generations are kept.",
-      confirmLabel: "Delete profile",
+      title: t("profiles.delete.title", { name: profile.name }),
+      description: t("profiles.delete.body"),
+      confirmLabel: t("profiles.delete.confirm"),
       destructive: true,
     });
     if (!ok) return;
@@ -196,23 +198,31 @@ export function ProfilesPage({ health }: { health: Health | null }) {
   return (
     <>
       <PageHeader
-        title="Profiles"
-        description={`${profiles.length} voice${profiles.length === 1 ? "" : "s"} — clone from a sample, or pick a preset.`}
+        title={t("profiles.title")}
+        description={t("profiles.count", { count: profiles.length })}
         actions={
-          <Button onClick={() => setCreating(true)}>
-            <Plus /> New profile
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="size-3.5" /> {t("profiles.new")}
           </Button>
         }
       />
 
       {profiles.length === 0 ? (
-        <Empty title="No voices yet">
-          Create a profile to start generating.
+        <Empty
+          icon={<Users className="size-5" />}
+          title={t("profiles.empty.title")}
+          action={
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" /> {t("profiles.new")}
+            </Button>
+          }
+        >
+          {t("profiles.empty.body")}
         </Empty>
       ) : (
-        <div className="divide-y border-y">
+        <div className="mx-auto max-w-4xl space-y-2.5">
           {profiles.map((profile) => (
-            <ProfileRow
+            <ProfileCard
               key={profile.id}
               profile={profile}
               onDelete={() => remove(profile)}
@@ -223,43 +233,60 @@ export function ProfilesPage({ health }: { health: Health | null }) {
       )}
 
       <Sheet open={creating} onOpenChange={setCreating}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetContent className="flex w-full flex-col gap-0 overflow-y-auto sm:max-w-md">
           <SheetHeader>
-            <SheetTitle>New voice profile</SheetTitle>
-            <SheetDescription>Clone from a sample, or pick a preset voice.</SheetDescription>
+            <SheetTitle>{t("profiles.sheet.title")}</SheetTitle>
+            <SheetDescription>{t("profiles.sheet.description")}</SheetDescription>
           </SheetHeader>
 
-          <form id="profile-form" onSubmit={submit} className="space-y-4 px-4">
-            <Field label="Name">
+          <form id="profile-form" onSubmit={submit} className="flex-1 space-y-4 px-4">
+            <Field label={t("profiles.name")}>
               <Input
                 value={name}
                 required
                 maxLength={200}
-                placeholder="Podcast host"
+                placeholder={t("profiles.name.placeholder")}
                 onChange={(e) => setName(e.target.value)}
               />
             </Field>
 
-            <Field label="Engine" hint={ENGINE_HINTS[engine]}>
-              <OptionSelect
-                value={engine}
-                onChange={(value) => setEngine(value as Engine)}
-                options={[
-                  { value: "qwen", label: "Qwen3-TTS — voice cloning" },
-                  { value: "kitten", label: "KittenTTS 2 — cloning + 115 presets" },
-                  { value: "kokoro", label: "Kokoro — preset voices (fast draft)" },
-                ]}
-              />
+            <Field label={t("profiles.engine")}>
+              <div className="space-y-1.5">
+                {ENGINE_CARDS.map((card) => {
+                  const active = engine === card.id;
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => setEngine(card.id)}
+                      className={cn(
+                        "flex w-full items-start justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors",
+                        active
+                          ? "border-(--vc-primary-border) bg-(--vc-primary-soft)"
+                          : "border-border bg-(--vc-well) hover:border-ink-500",
+                      )}
+                    >
+                      <div>
+                        <div className="text-[12.5px] font-semibold text-foreground">{card.name}</div>
+                        <div className="text-[11px] leading-snug text-muted-foreground">{t(card.hint)}</div>
+                      </div>
+                      {active && <Check className="mt-0.5 size-4 shrink-0 text-primary" />}
+                    </button>
+                  );
+                })}
+              </div>
             </Field>
 
             {engine === "kitten" && (
-              <Field label="Voice source">
-                <OptionSelect
+              <Field label={t("profiles.voiceSource")}>
+                <Segmented<"clone" | "preset">
+                  size="sm"
+                  className="w-full justify-center"
                   value={kittenMode}
-                  onChange={(value) => setKittenMode(value as "clone" | "preset")}
+                  onChange={setKittenMode}
                   options={[
-                    { value: "clone", label: "Clone from a sample" },
-                    { value: "preset", label: "One of the built-in voices" },
+                    { value: "clone", label: t("profiles.source.clone") },
+                    { value: "preset", label: t("profiles.source.preset") },
                   ]}
                 />
               </Field>
@@ -267,86 +294,135 @@ export function ProfilesPage({ health }: { health: Health | null }) {
 
             {engineStatus && !engineStatus.available && (
               <Notice tone="warn">
-                {engineStatus.detail ?? "This engine is not installed."} Profiles can
-                still be created; cloning and generation will fail until it is.
+                {engineStatus.detail ?? t("profiles.engineMissing")} {t("profiles.engineMissing.tail")}
               </Notice>
             )}
 
             {/* KittenTTS 2 takes no language setting: it speaks the language of the text. */}
             {engine !== "kitten" && (
-              <Field label="Language">
+              <Field label={t("profiles.language")}>
                 <OptionSelect
                   value={language}
                   onChange={setLanguage}
-                  options={LANGUAGES.map(([code, label]) => ({ value: code, label }))}
+                  options={SPEECH_LANGUAGES.map((code) => ({ value: code, label: languageName(code) }))}
                 />
               </Field>
             )}
 
             {usesPreset ? (
               <Field
-                label="Preset voice"
-                hint={
-                  engine === "kitten"
-                    ? "Many voices are tied to one language; pick one that matches your text."
-                    : undefined
-                }
+                label={t("profiles.presetVoice")}
+                meta={t("profiles.presetVoice.count", { count: shownPresets.length })}
+                hint={engine === "kitten" ? t("profiles.presetVoice.hint") : undefined}
               >
-                <OptionSelect
-                  value={presetVoice}
-                  onChange={setPresetVoice}
-                  options={voices.map((voice) => ({
-                    value: voice,
-                    label: engine === "kitten" ? spaced(voice) : voice,
-                  }))}
-                />
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={presetSearch}
+                    placeholder={t("profiles.presetVoice.search")}
+                    onChange={(e) => setPresetSearch(e.target.value)}
+                    className="h-7 pl-8 text-xs"
+                  />
+                </div>
+                <div className="max-h-44 divide-y divide-border/50 overflow-y-auto rounded-md border border-border bg-(--vc-well)">
+                  {shownPresets.map((voice) => {
+                    const active = voice === presetVoice;
+                    return (
+                      <button
+                        key={voice}
+                        type="button"
+                        onClick={() => setPresetVoice(voice)}
+                        className={cn(
+                          "flex w-full items-center justify-between px-3 py-1.5 text-left font-mono text-xs transition-colors",
+                          active ? "bg-(--vc-primary-soft) text-primary" : "text-ink-200 hover:bg-accent",
+                        )}
+                      >
+                        <span className="truncate">{engine === "kitten" ? spaced(voice) : voice}</span>
+                        {active && <Check className="size-3.5 shrink-0" />}
+                      </button>
+                    );
+                  })}
+                  {shownPresets.length === 0 && (
+                    <div className="px-3 py-4 text-center text-xs text-muted-foreground">
+                      {t("profiles.presetVoice.none")}
+                    </div>
+                  )}
+                </div>
               </Field>
             ) : (
               <>
-                <Field
-                  label="Reference sample"
-                  hint="10–30 seconds of clean speech works best."
-                >
-                  <Input
+                <Field label={t("profiles.sample")} meta={t("profiles.sample.formats")}>
+                  <input
                     ref={fileInput}
                     type="file"
                     accept="audio/*"
+                    className="sr-only"
                     onChange={(e) => setSample(e.target.files?.[0] ?? null)}
                   />
-                  {sample && (
-                    <span className="text-xs text-muted-foreground">
-                      {sample.name} · {formatBytes(sample.size)}
-                    </span>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => fileInput.current?.click()}
+                    className={cn(
+                      "flex w-full flex-col items-center justify-center gap-1.5 rounded-md border border-dashed px-4 py-5 text-center transition-colors",
+                      sample
+                        ? "border-(--vc-primary-border) bg-(--vc-primary-soft)/50"
+                        : "border-input bg-(--vc-well) hover:border-ink-400",
+                    )}
+                  >
+                    <Upload className={cn("size-4", sample ? "text-primary" : "text-muted-foreground")} />
+                    {sample ? (
+                      <>
+                        <span className="font-mono text-xs font-medium text-foreground">{sample.name}</span>
+                        <span className="text-[10.5px] text-muted-foreground">
+                          {formatBytes(sample.size)} · {t("profiles.sample.replace")}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-xs font-medium text-foreground">
+                          {t("profiles.sample.choose")}
+                        </span>
+                        <span className="text-[10.5px] text-muted-foreground">
+                          {t("profiles.sample.clean")}
+                        </span>
+                      </>
+                    )}
+                  </button>
                 </Field>
+
                 <Field
-                  label={engine === "kitten" ? "Sample transcript" : "Sample transcript (optional)"}
+                  label={
+                    engine === "kitten" ? t("profiles.transcript") : t("profiles.transcript.optional")
+                  }
                   hint={
                     engine === "kitten"
-                      ? "Required: exactly what the clip says. 5–30 s, a single speaker. Without it the engine would download a 3 GB speech-recognition model."
-                      : "Exactly what the clip says. With it the model clones from audio and text together; without it, from the speaker embedding alone, which the model card says is noticeably weaker."
+                      ? t("profiles.transcript.hint.kitten")
+                      : t("profiles.transcript.hint")
                   }
                 >
-                  <Input
+                  <Textarea
+                    rows={3}
                     value={sampleText}
                     required={engine === "kitten"}
-                    placeholder={engine === "kitten" ? "What the sample says" : "Optional"}
+                    placeholder={
+                      engine === "kitten"
+                        ? t("profiles.transcript.placeholder.kitten")
+                        : t("profiles.transcript.placeholder")
+                    }
                     onChange={(e) => setSampleText(e.target.value)}
+                    className="resize-y text-[13px] leading-relaxed"
                   />
                 </Field>
-                <Notice>
-                  Creating the profile clones the voice: the sample is run through the
-                  model once and the resulting voice print is saved, so every later
-                  generation reuses it.
-                </Notice>
+
+                <Notice tone="privacy">{t("profiles.cloneNotice")}</Notice>
               </>
             )}
           </form>
 
           <SheetFooter>
-            <Button type="submit" form="profile-form" disabled={busy}>
+            <Button type="submit" form="profile-form" disabled={busy || !name.trim()}>
               {busy && <SpinnerIcon />}
-              {busy ? "Creating…" : usesPreset ? "Create profile" : "Create and clone"}
+              {busy ? t("profiles.creating") : usesPreset ? t("profiles.createPreset") : t("profiles.createClone")}
             </Button>
           </SheetFooter>
         </SheetContent>
@@ -355,7 +431,7 @@ export function ProfilesPage({ health }: { health: Health | null }) {
   );
 }
 
-function ProfileRow({
+function ProfileCard({
   profile,
   onDelete,
   onReclone,
@@ -364,22 +440,19 @@ function ProfileRow({
   onDelete: () => void;
   onReclone: () => void;
 }) {
+  const t = useT();
   const toast = useToast();
   const audio = useAudio();
   const [testing, setTesting] = useState(false);
 
-  const ready =
-    profile.voice_status === "ready" || profile.voice_status === "not_needed";
+  const ready = profile.voice_status === "ready" || profile.voice_status === "not_needed";
 
   /** Speak a fixed line, then play it in the shared player — proof the clone works. */
   async function test() {
     setTesting(true);
     try {
       let generation: Generation = await api.previewVoice(profile.id);
-      while (
-        generation.status === "queued" ||
-        generation.status === "processing"
-      ) {
+      while (generation.status === "queued" || generation.status === "processing") {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         generation = await api.getGeneration(generation.id);
       }
@@ -387,11 +460,11 @@ function ProfileRow({
         audio.play({
           id: `preview:${generation.id}`,
           path: generation.audio_path,
-          title: `Test — ${profile.name}`,
-          subtitle: "this voice speaking",
+          title: t("profiles.testTitle", { name: profile.name }),
+          subtitle: t("profiles.testSubtitle"),
         });
       } else {
-        toast(generation.error ?? "The test generation failed.", "error");
+        toast(generation.error ?? t("profiles.testFailed"), "error");
       }
     } catch (error) {
       toast((error as Error).message, "error");
@@ -409,127 +482,178 @@ function ProfileRow({
     .filter(Boolean)
     .join(" · ");
 
+  const sampleId = `sample:${profile.id}`;
+  const playingSample = audio.track?.id === sampleId && audio.playing;
+
   return (
-    <TrackRow
-      track={
-        profile.sample_path
-          ? {
-              id: `sample:${profile.id}`,
-              path: profile.sample_path,
-              title: profile.name,
-              subtitle: "reference sample",
+    <div
+      className={cn(
+        "flex items-start gap-3.5 rounded-lg border bg-card px-4 py-3.5 transition-colors vc-raised",
+        profile.voice_status === "failed" ? "border-destructive/35" : "border-border hover:border-ink-500",
+      )}
+    >
+      <div className="relative shrink-0">
+        <VoiceAvatar seed={profile.id} size={44} />
+        {profile.sample_path && (
+          <button
+            type="button"
+            onClick={() =>
+              audio.play({
+                id: sampleId,
+                path: profile.sample_path!,
+                title: profile.name,
+                subtitle: t("profiles.sampleSubtitle"),
+              })
             }
-          : undefined
-      }
-      title={profile.name}
-      badge={<VoiceBadge profile={profile} />}
-      meta={meta}
-      detail={<VoiceDetail profile={profile} onReclone={onReclone} />}
-      actions={
-        <>
-          <Button size="sm" variant="outline" disabled={!ready || testing} onClick={test}>
-            {testing ? (
-              <>
-                <SpinnerIcon /> Testing…
-              </>
-            ) : (
-              "Test voice"
+            title={playingSample ? t("player.pause") : t("player.play")}
+            aria-label={playingSample ? t("player.pause") : t("player.play")}
+            className={cn(
+              "absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full border border-border bg-popover text-foreground shadow-sm transition-colors hover:border-primary hover:text-primary",
+              playingSample && "border-primary bg-primary text-primary-foreground",
             )}
-          </Button>
-          <IconButton
-            label="Delete profile"
-            className="hover:text-coral-red"
-            onClick={onDelete}
           >
-            <TrashIcon />
-          </IconButton>
-        </>
-      }
-    />
+            {playingSample ? (
+              <Pause className="size-2.5 fill-current" />
+            ) : (
+              <Play className="ml-[1px] size-2.5 fill-current" />
+            )}
+          </button>
+        )}
+      </div>
+
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="vc-heading truncate text-[14px] font-semibold text-foreground">{profile.name}</h3>
+          <VoiceBadge profile={profile} />
+        </div>
+        <div className="truncate font-mono text-[11px] text-muted-foreground">{meta}</div>
+        <div className="pt-0.5">
+          <VoiceDetail profile={profile} onReclone={onReclone} />
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center gap-1.5 self-center">
+        <Button size="sm" variant="secondary" disabled={!ready || testing} onClick={test}>
+          {testing ? (
+            <>
+              <Loader2 className="size-3.5 animate-spin" /> {t("profiles.testing")}
+            </>
+          ) : (
+            <>
+              <Volume2 className="size-3.5" /> {t("profiles.testVoice")}
+            </>
+          )}
+        </Button>
+        <IconButton label={t("profiles.delete.confirm")} className="hover:text-coral-red" onClick={onDelete}>
+          <TrashIcon />
+        </IconButton>
+      </div>
+    </div>
   );
 }
 
 function VoiceBadge({ profile }: { profile: Profile }) {
+  const t = useT();
   switch (profile.voice_status) {
     case "ready":
-      return <Badge tone="good">ready</Badge>;
+      return (
+        <Badge tone="good" dot>
+          {t("profiles.badge.ready")}
+        </Badge>
+      );
     case "preparing":
-      return <Badge tone="busy">cloning…</Badge>;
+      return (
+        <Badge tone="warn" dot pulse>
+          {t("profiles.badge.cloning")}
+        </Badge>
+      );
     case "pending":
-      return <Badge tone="busy">queued</Badge>;
+      return (
+        <Badge tone="warn" dot>
+          {t("profiles.badge.queued")}
+        </Badge>
+      );
     case "failed":
-      return <Badge tone="bad">clone failed</Badge>;
+      return (
+        <Badge tone="bad" dot>
+          {t("profiles.badge.failed")}
+        </Badge>
+      );
     default:
-      return <Badge tone="neutral">preset</Badge>;
+      return (
+        <Badge tone="neutral" dot>
+          {t("profiles.badge.preset")}
+        </Badge>
+      );
   }
 }
 
 /** The line that explains what the profile actually holds. */
-function VoiceDetail({
-  profile,
-  onReclone,
-}: {
-  profile: Profile;
-  onReclone: () => void;
-}) {
+function VoiceDetail({ profile, onReclone }: { profile: Profile; onReclone: () => void }) {
+  const t = useT();
   if (profile.voice_status === "not_needed") {
     return (
-      <p className="text-xs text-muted-foreground">
-        Preset voice — nothing to clone.{" "}
+      <p className="text-xs leading-relaxed text-muted-foreground">
         {profile.engine === "kitten"
-          ? "KittenTTS 2 speaks with one of its built-in voices."
-          : "Kokoro speaks with a built-in timbre."}
+          ? t("profiles.detail.presetKitten")
+          : t("profiles.detail.presetKokoro")}
       </p>
     );
   }
 
   if (profile.voice_status === "failed") {
     return (
-      <Notice tone="bad">
-        {profile.voice_error ?? "The voice print could not be extracted."}
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span className="text-xs text-coral-red">
+          {profile.voice_error ?? t("profiles.detail.extractFailed")}
+        </span>
         <button
           type="button"
           onClick={onReclone}
-          className="mt-1 block underline underline-offset-2 hover:opacity-80"
+          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-foreground underline underline-offset-2 hover:text-primary"
         >
-          Try cloning again
+          <RefreshCw className="size-3" /> {t("profiles.detail.retry")}
         </button>
-      </Notice>
+      </div>
     );
   }
 
   if (profile.voice_status !== "ready") {
     return (
-      <p className="text-xs text-muted-foreground">
-        {profile.voice_status === "preparing"
-          ? "Extracting the voice print from the reference sample…"
-          : "Waiting for the engine — cloning starts as soon as it is free."}
-        {" The first run also loads the model, which takes a minute."}
-      </p>
+      <div className="max-w-md space-y-1.5">
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {profile.voice_status === "preparing"
+            ? t("profiles.detail.preparing")
+            : t("profiles.detail.waiting")}{" "}
+          {t("profiles.detail.firstRun")}
+        </p>
+        {profile.voice_status === "preparing" && (
+          <div className="vc-indeterminate-bar h-1 rounded-full" />
+        )}
+      </div>
     );
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <span>
-        Voice print saved
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+      <span className="text-ink-200">
+        {t("profiles.detail.saved")}
         {profile.voice_prepared_at ? ` ${formatWhen(profile.voice_prepared_at)}` : ""}
         {" · "}
         {profile.voice_mode === "icl"
-          ? "sample + transcript"
-          : "speaker embedding only"}
+          ? t("profiles.detail.icl")
+          : t("profiles.detail.embeddingOnly")}
       </span>
       {profile.voice_mode !== "icl" && (
-        <span className="text-warning">
-          add a transcript and re-clone for a closer match
-        </span>
+        <span className="text-[11px] text-warning">{t("profiles.detail.addTranscript")}</span>
       )}
       <button
         type="button"
         onClick={onReclone}
-        className="underline underline-offset-2 hover:text-foreground"
+        className="inline-flex items-center gap-1 text-[11.5px] text-primary hover:underline"
       >
-        Re-clone
+        <RefreshCw className="size-3" />
+        {t("profiles.detail.reclone")}
       </button>
     </div>
   );

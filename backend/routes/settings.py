@@ -77,16 +77,19 @@ def _gpu() -> dict:
         )
         return info
 
-    major, minor = torch.cuda.get_device_capability()
-    free, total = torch.cuda.mem_get_info()
-    info.update(
-        cuda=True,
-        device_name=torch.cuda.get_device_name(0),
-        capability=f"{major}.{minor}",
-        vram_free_bytes=free,
-        vram_total_bytes=total,
-        precision="bfloat16" if major >= 8 else "float32",
-    )
+    info["cuda"] = True
+    try:
+        major, minor = torch.cuda.get_device_capability()
+        info.update(
+            device_name=torch.cuda.get_device_name(0),
+            capability=f"{major}.{minor}",
+            precision="bfloat16" if major >= 8 else "float32",
+        )
+        info["vram_free_bytes"], info["vram_total_bytes"] = torch.cuda.mem_get_info()
+    except Exception as exc:  # noqa: BLE001 - a wedged GPU must not break Settings
+        reason = (str(exc).strip().splitlines() or [type(exc).__name__])[0]
+        info["detail"] = f"The GPU is not responding ({reason}). Restart VoiceCraft."
+        return info
     if major < 8:
         info["detail"] = (
             "This GPU predates bfloat16, so Qwen3-TTS runs in float32 — correct, "

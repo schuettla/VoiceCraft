@@ -20,7 +20,8 @@ type EngineContextValue = {
   playing: boolean;
   toggle: () => Promise<void>;
   stop: () => void;
-  analyser: AnalyserNode;
+  /** Left and right master taps for the level meters. */
+  meters: readonly [AnalyserNode, AnalyserNode];
 };
 
 const EngineCtx = createContext<EngineContextValue | null>(null);
@@ -116,7 +117,7 @@ export function EngineProvider({ children }: { children: ReactNode }) {
       latest.current.editor.setPlayhead(0);
     }
 
-    return { playing, toggle, stop, analyser: live.analyser };
+    return { playing, toggle, stop, meters: live.meters };
   }, [playing, engine]);
 
   // Consumers (transport, shortcuts) need a live engine; the gap is one frame.

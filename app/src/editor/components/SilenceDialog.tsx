@@ -10,12 +10,14 @@ import { useToast } from "../../components/Toaster";
 import { useMedia } from "../MediaContext";
 import { useEditor } from "../store";
 import * as ops from "../ops";
+import { formatNumber, useT } from "@/i18n";
 
 /** Detects long quiet stretches in the selected clip's source and, on
  * confirmation, ripple-cuts them out of the clip in one undo step. Found
  * regions are pushed to the store as `previewRegions` so `ClipView` can
  * highlight them on the waveform before the cut is applied. */
 export function SilenceDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const editor = useEditor();
   const media = useMedia();
   const toast = useToast();
@@ -72,29 +74,29 @@ export function SilenceDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       onClose={onClose}
-      title="Remove silence"
+      title={t("silence.title")}
       footer={
         <>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
           <Button disabled={!regions || regions.length === 0} onClick={apply}>
-            Cut silence
+            {t("silence.cut")}
           </Button>
         </>
       }
     >
       {!clip ? (
-        <p className="text-[13px] text-muted-foreground">Select a clip on the timeline first.</p>
+        <p className="text-[13px] text-muted-foreground">{t("silence.selectFirst")}</p>
       ) : (
         <div className="space-y-3">
           <p className="truncate text-[13px] text-muted-foreground">{source?.title}</p>
-          <Field label={`Threshold — ${noiseDb} dB`}>
+          <Field label={t("silence.threshold", { db: noiseDb })}>
             <Slider
               min={-60} max={-10} step={1} value={[noiseDb]}
               onValueChange={([next]) => setNoiseDb(next)}
               className="py-1.5"
             />
           </Field>
-          <Field label={`Minimum length — ${minDuration.toFixed(2)}s`}>
+          <Field label={t("silence.minLength", { value: formatNumber(minDuration, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}>
             <Slider
               min={0.1} max={3} step={0.1} value={[minDuration]}
               onValueChange={([next]) => setMinDuration(next)}
@@ -102,14 +104,16 @@ export function SilenceDialog({ onClose }: { onClose: () => void }) {
             />
           </Field>
           <Button size="sm" variant="outline" onClick={detect} disabled={busy}>
-            {busy ? "Scanning…" : "Scan for silence"}
+            {busy ? t("silence.scanning") : t("silence.scan")}
           </Button>
           {regions && (
             <p className="text-[13px] text-muted-foreground">
               {regions.length === 0
-                ? "No silence found at this threshold."
-                : `${regions.length} region${regions.length === 1 ? "" : "s"}, ` +
-                  `${formatDuration(regions.reduce((s, r) => s + (r.end - r.start), 0))} total — highlighted on the clip`}
+                ? t("silence.none")
+                : t("silence.found", {
+                    count: regions.length,
+                    total: formatDuration(regions.reduce((s, r) => s + (r.end - r.start), 0)),
+                  })}
             </p>
           )}
         </div>

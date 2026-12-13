@@ -9,6 +9,7 @@ import type {
   TimelineClip,
   TrackKind,
 } from "../lib/types";
+import { t } from "@/i18n";
 
 /* Pure operations on a `ProjectData` timeline. Every function takes the
  * current project (and whatever else it needs) and returns a new one —
@@ -27,8 +28,8 @@ export function emptyProject(): ProjectData {
   return {
     schema_version: 1,
     tracks: [
-      { ...defaultTrack("voice"), name: "Voice" },
-      { ...defaultTrack("music"), name: "Music" },
+      { ...defaultTrack("voice"), name: t("track.voice") },
+      { ...defaultTrack("music"), name: t("track.music") },
     ],
     clips: [],
     intro: { asset_id: null, crossfade_ms: 0, gain_db: 0 },
@@ -46,7 +47,7 @@ function defaultDuck(): DuckSettings {
 export function defaultTrack(kind: TrackKind): EditorTrack {
   return {
     id: uid("t"),
-    name: kind === "voice" ? "Voice" : kind === "music" ? "Music" : kind === "sfx" ? "SFX" : "Track",
+    name: t(`track.${kind}`),
     kind,
     gain_db: 0,
     pan: 0,

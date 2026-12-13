@@ -9,8 +9,18 @@ import { Dialog } from "../../components/Dialog";
 import { useToast } from "../../components/Toaster";
 import { useMedia } from "../MediaContext";
 import { useEditor } from "../store";
+import { useT, type MessageKey } from "@/i18n";
+
+const STATE_LABEL: Record<string, MessageKey> = {
+  queued: "export.state.queued",
+  measuring: "export.state.measuring",
+  rendering: "export.state.rendering",
+  completed: "export.state.completed",
+  failed: "export.state.failed",
+};
 
 export function ExportDialog({ onClose }: { onClose: () => void }) {
+  const t = useT();
   const editor = useEditor();
   const media = useMedia();
   const toast = useToast();
@@ -42,10 +52,10 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         if (next.state === "queued" || next.state === "rendering") {
           poll(jobId);
         } else if (next.state === "completed") {
-          toast(`Exported ${next.asset?.name ?? "episode"}`, "success");
+          toast(t("export.exported", { name: next.asset?.name ?? t("export.episode") }), "success");
           void media.refresh();
         } else if (next.state === "failed") {
-          toast(next.error ?? "Render failed", "error");
+          toast(next.error ?? t("export.failed"), "error");
         }
       } catch (error) {
         toast((error as Error).message, "error");
@@ -61,20 +71,20 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog
       onClose={onClose}
-      title="Export"
+      title={t("export.title")}
       footer={
         <>
-          <Button variant="outline" onClick={cancel}>{job?.state === "rendering" || job?.state === "measuring" ? "Cancel" : "Close"}</Button>
+          <Button variant="outline" onClick={cancel}>{job?.state === "rendering" || job?.state === "measuring" ? t("common.cancel") : t("common.close")}</Button>
           {!job && (
             <Button onClick={startRender}>
-              Render
+              {t("export.render")}
             </Button>
           )}
         </>
       }
     >
       <div className="space-y-3">
-        <Field label="Format">
+        <Field label={t("export.format")}>
           <OptionSelect
             value={format}
             onChange={(value) => setFormat(value as AudioFormat)}
@@ -85,7 +95,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
         {job && (
           <div className="space-y-2">
             <div className="flex items-center justify-between text-[13px] text-muted-foreground">
-              <span className="capitalize">{job.state}</span>
+              <span>{STATE_LABEL[job.state] ? t(STATE_LABEL[job.state]) : job.state}</span>
               <span className="font-mono">{Math.round(job.progress * 100)}%</span>
             </div>
             <Progress className="h-1.5" value={Math.round(job.progress * 100)} />
@@ -95,7 +105,7 @@ export function ExportDialog({ onClose }: { onClose: () => void }) {
                   {job.asset.name} · {formatDuration(job.asset.duration_seconds)}
                 </p>
                 <Button size="sm" variant="outline" onClick={() => api.reveal(job.asset!.path)}>
-                  Reveal in folder
+                  {t("export.reveal")}
                 </Button>
               </div>
             )}

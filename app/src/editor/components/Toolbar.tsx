@@ -1,9 +1,24 @@
 import { useState } from "react";
-import { Files, Redo2, Undo2 } from "lucide-react";
-import { Badge, IconButton, PageHeader, cx } from "../../components/common";
+import {
+  Activity,
+  ArrowLeftToLine,
+  Check,
+  ChevronDown,
+  Download,
+  FolderKanban,
+  Loader2,
+  PanelRight,
+  Plus,
+  Redo2,
+  Scissors,
+  Space,
+  Trash2,
+  Undo2,
+  VolumeX,
+} from "lucide-react";
+import { IconButton, PageHeader, cx } from "../../components/common";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +26,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { FolderIcon, PlusIcon, TrashIcon } from "../../components/icons";
 import { useEditor } from "../store";
 import { useLayout } from "../useLayout";
 import * as ops from "../ops";
@@ -19,30 +33,39 @@ import type { TrackKind } from "../../lib/types";
 import { ExportDialog } from "./ExportDialog";
 import { SilenceDialog } from "./SilenceDialog";
 import { LoudnessDialog } from "./LoudnessDialog";
+import { useT, type MessageKey } from "@/i18n";
 
-const SAVE_LABEL: Record<string, string> = {
-  idle: "",
-  saving: "Saving…",
-  saved: "Saved",
-  error: "Couldn't save",
-};
-
-const TRACK_KINDS: { value: TrackKind; label: string }[] = [
-  { value: "voice", label: "Voice" },
-  { value: "music", label: "Music" },
-  { value: "sfx", label: "SFX" },
-  { value: "other", label: "Other" },
+const TRACK_KINDS: { value: TrackKind; label: MessageKey; color: string }[] = [
+  { value: "voice", label: "track.voice", color: "var(--vc-track-voice)" },
+  { value: "music", label: "track.music", color: "var(--vc-track-music)" },
+  { value: "sfx", label: "track.sfx", color: "var(--vc-track-sfx)" },
+  { value: "other", label: "track.other", color: "var(--vc-track-generic)" },
 ];
 
+/**
+ * The editor's chrome: the page bar (project switcher, name, save state and the
+ * one primary action) and the tool strip under it. Everything that acts on the
+ * selected clip or range is here; everything that changes the view lives in the
+ * timeline's own strip.
+ */
 export function Toolbar({
   onOpenProjects,
   mediaOpen,
   onToggleMedia,
+  inspectorOpen,
+  onToggleInspector,
+  compact,
 }: {
   onOpenProjects: () => void;
   mediaOpen: boolean;
   onToggleMedia: () => void;
+  /** Only set when the window is too narrow to dock the inspector. */
+  inspectorOpen?: boolean;
+  onToggleInspector?: () => void;
+  /** Overlay mode: labels drop to icons and the panels become drawers. */
+  compact?: boolean;
 }) {
+  const t = useT();
   const editor = useEditor();
   const { durations, layout } = useLayout();
   const data = editor.state.data;
@@ -51,6 +74,7 @@ export function Toolbar({
   const [showLoudness, setShowLoudness] = useState(false);
   const selectedClipId = [...editor.state.selection.clipIds][0];
   const range = editor.state.range;
+  const saveState = editor.state.saveState;
 
   // Ranges/playhead are timeline time (0 = start of the intro, matching the
   // ruler); clip positions are body time — convert before touching clips.
@@ -77,112 +101,174 @@ export function Toolbar({
     editor.apply(ops.insertSilence(data, editor.state.playhead - layout.bodyOffset, seconds, range?.trackIds));
   }
 
+  const toolButton = "text-muted-foreground hover:text-foreground";
+
   return (
     <>
-    {/* Project identity and the one primary action live in the window's top row. */}
-    <PageHeader
-      title="Editor"
-      actions={
-        <Button size="sm" onClick={() => setShowExport(true)}>
-          Export
-        </Button>
-      }
-    >
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-4" />
-      <IconButton label="Projects" size="icon-xs" onClick={onOpenProjects}>
-        <FolderIcon />
-      </IconButton>
-      <Input
-        value={editor.state.projectName}
-        onChange={(e) => editor.rename(e.target.value)}
-        aria-label="Project name"
-        className="h-7 w-[220px] min-w-0 border-transparent bg-transparent px-1.5 text-[13px] font-medium text-foreground shadow-none hover:border-input focus-visible:bg-transparent dark:bg-transparent"
-      />
-      <Badge tone={editor.state.saveState === "error" ? "bad" : "neutral"} className={cx(!SAVE_LABEL[editor.state.saveState] && "hidden")}>
-        {SAVE_LABEL[editor.state.saveState]}
-      </Badge>
-    </PageHeader>
-
-    {/* Tool strip: one fixed-height row; scrolls sideways rather than wrapping. */}
-    <div className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b bg-card px-2 [scrollbar-width:none]">
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-pressed={mediaOpen}
-        className={cx("text-muted-foreground", mediaOpen && "bg-accent text-foreground")}
-        onClick={onToggleMedia}
-        title={mediaOpen ? "Hide the media panel" : "Show the media panel"}
-      >
-        <Files /> Media
-      </Button>
-
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-
-      <IconButton label="Undo" disabled={!editor.canUndo} onClick={editor.undo}>
-        <Undo2 />
-      </IconButton>
-      <IconButton label="Redo" disabled={!editor.canRedo} onClick={editor.redo}>
-        <Redo2 />
-      </IconButton>
-
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button size="sm" variant="ghost">
-            <PlusIcon /> Track
+      {/* Project identity and the one primary action live in the window's top row. */}
+      <PageHeader
+        leading={
+          <Button size="xs" variant="secondary" onClick={onOpenProjects} title={t("toolbar.projects")}>
+            <FolderKanban className="size-3.5" />
+            <span>{t("toolbar.projects")}</span>
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {TRACK_KINDS.map((kind) => (
-            <DropdownMenuItem
-              key={kind.value}
-              onSelect={() => editor.apply(ops.addTrack(data, kind.value))}
+        }
+        title={
+          <input
+            value={editor.state.projectName}
+            onChange={(e) => editor.rename(e.target.value)}
+            aria-label={t("toolbar.projectName")}
+            className="vc-no-drag pointer-events-auto max-w-[240px] truncate rounded-sm bg-transparent text-[14px] font-semibold text-foreground outline-none focus:bg-(--vc-well) focus:px-2"
+          />
+        }
+        actions={
+          <>
+            <span className="mr-1 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+              {saveState === "saving" ? (
+                <>
+                  <Loader2 className="size-3 animate-spin" /> {t("toolbar.saving")}
+                </>
+              ) : saveState === "error" ? (
+                <span className="text-destructive">{t("toolbar.saveError")}</span>
+              ) : (
+                <>
+                  <Check className="size-3 text-pulse-green" /> {t("toolbar.saved")}
+                </>
+              )}
+            </span>
+            <Button
+              size="sm"
+              className="vc-cta"
+              onClick={() => setShowExport(true)}
+              disabled={!editor.state.projectName.trim()}
             >
-              {kind.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+              <Download className="size-3.5" /> {t("toolbar.export")}
+            </Button>
+          </>
+        }
+      />
 
-      <Button
-        size="sm"
-        variant="ghost"
-        disabled={!selectedClipId}
-        onClick={() => setShowSilence(true)}
-        title="Detect and remove long quiet stretches"
-      >
-        Remove silence
-      </Button>
+      {/* Tool strip: one fixed-height row; the tools scroll sideways rather
+          than wrapping, while the panel toggles stay pinned right. */}
+      <div className="relative z-20 flex h-10 shrink-0 items-center gap-1 border-b border-border bg-card/60 pr-2.5 pl-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+        <Button
+          size="xs"
+          variant={mediaOpen ? "secondary" : "ghost"}
+          onClick={onToggleMedia}
+          aria-pressed={mediaOpen}
+          title={mediaOpen ? t("toolbar.hideMedia") : t("toolbar.showMedia")}
+          className={cx(mediaOpen && "border-(--vc-primary-border) text-primary")}
+        >
+          <FolderKanban className="size-3.5" />
+          <span>{t("toolbar.media")}</span>
+        </Button>
 
-      <IconButton
-        label="Delete selected clip"
-        disabled={!selectedClipId}
-        className="hover:text-coral-red"
-        onClick={() => {
-          if (selectedClipId) {
-            editor.apply(ops.removeClip(data, selectedClipId));
-            editor.selectClip(null);
-          }
-        }}
-      >
-        <TrashIcon />
-      </IconButton>
+        <Divider />
 
-      <Separator orientation="vertical" className="mx-1 data-[orientation=vertical]:h-5" />
+        <IconButton label={t("toolbar.undo")} size="icon-xs" disabled={!editor.canUndo} onClick={editor.undo}>
+          <Undo2 className="size-3.5" />
+        </IconButton>
+        <IconButton label={t("toolbar.redo")} size="icon-xs" disabled={!editor.canRedo} onClick={editor.redo}>
+          <Redo2 className="size-3.5" />
+        </IconButton>
 
-      <Button size="sm" variant="ghost" disabled={!range} onClick={deleteRange} title="Delete the selected range, leaving a gap">
-        Delete range
-      </Button>
-      <Button size="sm" variant="ghost" disabled={!range} onClick={rippleDeleteRange} title="Delete the selected range and close the gap">
-        Ripple delete
-      </Button>
-      <InsertSilence onInsert={insertSilence} />
-      <Button size="sm" variant="ghost" onClick={() => setShowLoudness(true)}>
-        Loudness
-      </Button>
+        <Divider />
 
-    </div>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="xs" variant="secondary">
+              <Plus className="size-3" />
+              {t("toolbar.addTrack")}
+              <ChevronDown className="size-3 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {TRACK_KINDS.map((kind) => (
+              <DropdownMenuItem
+                key={kind.value}
+                onSelect={() => editor.apply(ops.addTrack(data, kind.value))}
+              >
+                <span className="size-2 rounded-full" style={{ backgroundColor: kind.color }} />
+                {t(kind.label)}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Divider />
+
+        <Button
+          size="xs"
+          variant="ghost"
+          className={toolButton}
+          disabled={!selectedClipId}
+          onClick={() => setShowSilence(true)}
+          title={t("toolbar.removeSilence.tip")}
+        >
+          <VolumeX className="size-3.5" />
+          <span>{t("toolbar.removeSilence")}</span>
+        </Button>
+
+        <IconButton
+          label={t("toolbar.deleteClip")}
+          size="icon-xs"
+          disabled={!selectedClipId}
+          className="hover:text-destructive"
+          onClick={() => {
+            if (selectedClipId) {
+              editor.apply(ops.removeClip(data, selectedClipId));
+              editor.selectClip(null);
+            }
+          }}
+        >
+          <Trash2 className="size-3.5" />
+        </IconButton>
+        <IconButton
+          label={t("toolbar.deleteRange")}
+          size="icon-xs"
+          disabled={!range}
+          onClick={deleteRange}
+        >
+          <Scissors className="size-3.5" />
+        </IconButton>
+        <IconButton
+          label={t("toolbar.rippleDelete")}
+          size="icon-xs"
+          disabled={!range}
+          onClick={rippleDeleteRange}
+        >
+          <ArrowLeftToLine className="size-3.5" />
+        </IconButton>
+
+        <InsertSilence onInsert={insertSilence} />
+
+        <Button size="xs" variant="ghost" className={toolButton} onClick={() => setShowLoudness(true)}>
+          <Activity className="size-3.5" />
+          <span>{t("toolbar.loudness")}</span>
+        </Button>
+        </div>
+
+        <div className="ml-1 flex shrink-0 items-center gap-1">
+          {compact && (
+            <span className="mr-1 hidden font-mono text-[9.5px] text-muted-foreground min-[1280px]:inline">
+              {t("toolbar.overlayMode")}
+            </span>
+          )}
+          {onToggleInspector && (
+            <Button
+              size="xs"
+              variant={inspectorOpen ? "secondary" : "ghost"}
+              aria-pressed={inspectorOpen}
+              className={cx(inspectorOpen ? "border-(--vc-primary-border) text-primary" : toolButton)}
+              onClick={onToggleInspector}
+            >
+              <PanelRight className="size-3.5" />
+              <span>{t("toolbar.inspector")}</span>
+            </Button>
+          )}
+        </div>
+      </div>
 
       {showExport && <ExportDialog onClose={() => setShowExport(false)} />}
       {showSilence && <SilenceDialog onClose={() => setShowSilence(false)} />}
@@ -191,8 +277,14 @@ export function Toolbar({
   );
 }
 
+/** The hairline between tool groups. */
+function Divider() {
+  return <div className="mx-1 h-4 w-px shrink-0 bg-border" />;
+}
+
 /** Opens a gap at the playhead — a popover instead of the old `window.prompt`. */
 function InsertSilence({ onInsert }: { onInsert: (seconds: number) => void }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("1");
 
@@ -205,16 +297,17 @@ function InsertSilence({ onInsert }: { onInsert: (seconds: number) => void }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button size="sm" variant="ghost" title="Open a gap at the playhead">
-          Insert silence
+        <Button size="xs" variant="ghost" className="text-muted-foreground hover:text-foreground" title={t("toolbar.insertSilence.tip")}>
+          <Space className="size-3.5" />
+          <span>{t("toolbar.insertSilence")}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64">
         <form onSubmit={submit} className="space-y-3">
-          <p className="text-[13px] text-muted-foreground">
-            Seconds of silence to insert at the playhead
+          <p className="text-[12px] leading-relaxed text-muted-foreground">
+            {t("toolbar.insertSilence.prompt")}
           </p>
-          <div className="flex gap-2">
+          <div className="flex items-center gap-2">
             <Input
               autoFocus
               type="number"
@@ -222,9 +315,16 @@ function InsertSilence({ onInsert }: { onInsert: (seconds: number) => void }) {
               step={0.1}
               value={value}
               onChange={(e) => setValue(e.target.value)}
+              className="h-7 font-mono text-xs"
             />
-            <Button type="submit" disabled={!(Number(value) > 0)}>
-              Insert
+            <span className="text-[11px] text-muted-foreground">s</span>
+          </div>
+          <div className="flex justify-end gap-1.5">
+            <Button type="button" size="xs" variant="ghost" onClick={() => setOpen(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button type="submit" size="xs" disabled={!(Number(value) > 0)}>
+              {t("toolbar.insert")}
             </Button>
           </div>
         </form>

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
 import { Textarea } from "@/components/ui/textarea";
+import { useT } from "@/i18n";
 
 const EXAMPLES = [
   "lo-fi hip hop, warm Rhodes, soft drums, 85 bpm",
@@ -60,6 +61,7 @@ export function MusicForm({
   source?: ClipSource | null;
   onClearSource: () => void;
 }) {
+  const t = useT();
   // The last model the user picked; used only while it is still ready.
   const [remembered, setRemembered] = useRemembered<string>("voicecraft.generate.model.music", "");
   // What was picked in the list this visit, even if it still needs a download.
@@ -74,15 +76,15 @@ export function MusicForm({
     setRemembered(id);
   };
   return (
-    <div className="space-y-5">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
     <AudioModelPicker models={pool} chosen={engine} onPick={pick} onOpenModels={onOpenModels} />
     <EngineGate
       engine={engine}
       passedOver={passedOver}
       loading={loading}
-      subject="Music generation"
-      noun="music"
-      lead={source && engine ? `Starting from a clip needs ${engine.label}.` : null}
+      subject={t("music.subject")}
+      noun={t("music.noun")}
+      lead={source && engine ? t("form.startingNeeds", { engine: engine.label }) : null}
       onOpenModels={onOpenModels}
     >
       {(ready) => (
@@ -115,6 +117,7 @@ function Form({
   source: ClipSource | null;
   onClearSource: () => void;
 }) {
+  const t = useT();
   const toast = useToast();
   const limit = Math.max(
     MIN_SECONDS,
@@ -171,7 +174,7 @@ function Form({
         ...(guidance && !guidanceIgnored ? { guidance: Math.min(Number(guidance), 50) } : {}),
       });
       onQueued(rows);
-      toast("Generation queued", "success");
+      toast(t("form.queued"), "success");
     } catch (error) {
       toast((error as Error).message, "error");
     } finally {
@@ -186,8 +189,8 @@ function Form({
       )}
 
       <Field
-        label="Style"
-        hint={`${style.length} / ${STYLE_MAX_CHARS}. Genre, instruments, mood, tempo.`}
+        label={t("music.style")}
+        hint={t("music.style.hint", { count: style.length, max: STYLE_MAX_CHARS })}
       >
         <Textarea
           rows={3}
@@ -199,7 +202,7 @@ function Form({
           className="resize-y text-[15px] leading-relaxed"
         />
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>Try:</span>
+          <span>{t("form.try")}</span>
           {EXAMPLES.map((example) => (
             <button
               key={example}
@@ -214,30 +217,30 @@ function Form({
       </Field>
 
       {source ? null : engine.lyrics ? (
-        <Field label="Vocals">
+        <Field label={t("music.vocals")}>
           <Segmented<Vocals>
             value={vocals}
             onChange={setVocals}
             className="justify-self-start"
             options={[
-              { value: "instrumental", label: "Instrumental" },
-              { value: "vocals", label: "With lyrics" },
+              { value: "instrumental", label: t("music.instrumental") },
+              { value: "vocals", label: t("music.withLyrics") },
             ]}
           />
         </Field>
       ) : (
         <p className="text-xs text-muted-foreground">
-          {engine.label} makes instrumentals only. Pick another model for vocals.
+          {t("music.instrumentalOnly", { engine: engine.label })}
         </p>
       )}
 
       {vocals === "vocals" && (
         <Field
-          label="Lyrics"
+          label={t("music.lyrics")}
           hint={
             <>
-              {lyrics.length} / {LYRICS_MAX_CHARS}. Mark sections with tags like{" "}
-              <code>[verse]</code>, <code>[chorus]</code> and <code>[bridge]</code>.
+              {t("music.lyrics.hint", { count: lyrics.length, max: LYRICS_MAX_CHARS })}{" "}
+              <code>[verse]</code>, <code>[chorus]</code> {t("music.lyrics.and")} <code>[bridge]</code>.
             </>
           }
         >
@@ -253,7 +256,7 @@ function Form({
       )}
 
       {!source && (
-        <Field label={`Length — ${formatDuration(seconds)}`}>
+        <Field label={t("form.length", { length: formatDuration(seconds) })}>
           <Slider
             min={MIN_SECONDS}
             max={limit}
@@ -267,18 +270,18 @@ function Form({
 
       <details className="group rounded-md border px-3 py-2">
         <summary className="cursor-pointer text-[13px] text-muted-foreground select-none group-open:mb-3">
-          Advanced: seed, steps, guidance
+          {t("form.advanced")}
         </summary>
         <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="Seed (optional)" hint="Same seed, same song.">
+          <Field label={t("form.seed")} hint={t("music.seed.hint")}>
             <Input
               value={seed}
               inputMode="numeric"
-              placeholder="random"
+              placeholder={t("form.seed.placeholder")}
               onChange={(e) => setSeed(e.target.value.replace(/\D/g, "").slice(0, 10))}
             />
           </Field>
-          <Field label="Steps" hint="More steps are slower.">
+          <Field label={t("form.steps")} hint={t("music.steps.hint")}>
             <Input
               value={steps}
               inputMode="numeric"
@@ -287,8 +290,8 @@ function Form({
             />
           </Field>
           <Field
-            label="Guidance"
-            hint={guidanceIgnored ? "This model ignores this." : "How closely it follows the style."}
+            label={t("form.guidance")}
+            hint={guidanceIgnored ? t("form.guidance.ignored") : t("music.guidance.hint")}
           >
             <Input
               value={guidance}
@@ -301,17 +304,21 @@ function Form({
         </div>
       </details>
 
-      <div className="flex items-end gap-3">
-        <Field label="Format" className="ml-auto w-28">
-          <OptionSelect
-            value={format}
-            onChange={(value) => onFormat(value as AudioFormat)}
-            options={AUDIO_FORMATS.map((value) => ({ value, label: value.toUpperCase() }))}
-          />
-        </Field>
-        <Button type="submit" disabled={busy || !ready}>
+      <div className="sticky bottom-0 z-10 -mx-5 mt-1 flex items-center gap-2.5 border-t border-border bg-card/90 px-5 py-3 backdrop-blur-sm">
+        <OptionSelect
+          value={format}
+          onChange={(value) => onFormat(value as AudioFormat)}
+          className="w-24 shrink-0"
+          options={AUDIO_FORMATS.map((value) => ({ value, label: value.toUpperCase() }))}
+        />
+        <Button
+          type="submit"
+          size="lg"
+          className="flex-1"
+          disabled={busy || !ready}
+        >
           {busy && <SpinnerIcon />}
-          {busy ? "Queueing…" : source ? EDIT_BUTTON[edit.state.mode] : "Generate"}
+          {busy ? t("form.queueing") : source ? t(EDIT_BUTTON[edit.state.mode]) : t("form.generate")}
         </Button>
       </div>
     </form>

@@ -1,5 +1,6 @@
 import type { Asset, Generation, GenerationStatus } from "./types";
 import { parseWhen } from "./format";
+import { compareText, getLanguage, t, type MessageKey } from "@/i18n";
 
 /* The Library's data model and the pure logic around it: one normalised item
  * for both generations and exported files, and the filter / sort / group steps
@@ -16,29 +17,31 @@ export type StatusFilter = "all" | ItemStatus;
 export type GroupBy = "none" | "date" | "type" | "voice" | "engine" | "length" | "format";
 export type SortBy = "newest" | "oldest" | "longest" | "shortest" | "name";
 
-export const TYPE_LABEL: Record<ItemType, string> = {
-  speech: "Voice",
-  music: "Music",
-  sfx: "Sound FX",
-  export: "Exports",
+/* Labels are message keys, resolved with `t()` where they are shown, so they
+ * follow the interface language. */
+export const TYPE_LABEL: Record<ItemType, MessageKey> = {
+  speech: "library.type.speech",
+  music: "library.type.music",
+  sfx: "library.type.sfx",
+  export: "library.type.export",
 };
 
-export const GROUP_LABEL: Record<GroupBy, string> = {
-  none: "No grouping",
-  date: "Date",
-  type: "Type",
-  voice: "Voice",
-  engine: "Engine",
-  length: "Length",
-  format: "File format",
+export const GROUP_LABEL: Record<GroupBy, MessageKey> = {
+  none: "library.group.none",
+  date: "library.group.date",
+  type: "library.group.type",
+  voice: "library.group.voice",
+  engine: "library.group.engine",
+  length: "library.group.length",
+  format: "library.group.format",
 };
 
-export const SORT_LABEL: Record<SortBy, string> = {
-  newest: "Newest first",
-  oldest: "Oldest first",
-  longest: "Longest first",
-  shortest: "Shortest first",
-  name: "Name A–Z",
+export const SORT_LABEL: Record<SortBy, MessageKey> = {
+  newest: "library.sort.newest",
+  oldest: "library.sort.oldest",
+  longest: "library.sort.longest",
+  shortest: "library.sort.shortest",
+  name: "library.sort.name",
 };
 
 /** How each engine is named in the UI; an engine not listed shows its raw id. */
@@ -97,7 +100,7 @@ export function toItems(
     // Only speech has a voice; a profile that was deleted reads as such.
     voice:
       (g.kind ?? "speech") === "speech" && g.profile_id
-        ? (voiceNames.get(g.profile_id) ?? "Deleted voice")
+        ? (voiceNames.get(g.profile_id) ?? t("library.deletedVoice"))
         : null,
     engine: engineLabel(g.engine),
     status: statusOf(g.status),
@@ -191,7 +194,7 @@ export function sortItems(items: LibraryItem[], by: SortBy): LibraryItem[] {
     case "name":
       return copy.sort(
         (a, b) =>
-          a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }) ||
+          compareText(a.title, b.title) ||
           b.created - a.created,
       );
     default:
@@ -215,7 +218,8 @@ interface Bucket {
   rank: number;
 }
 
-const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+const monthLabel = (date: Date) =>
+  new Intl.DateTimeFormat(getLanguage(), { month: "long", year: "numeric" }).format(date);
 
 function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
@@ -224,26 +228,26 @@ function startOfDay(date: Date): number {
 function dateBucket(created: number, now: Date): Bucket {
   const day = 86_400_000;
   const age = Math.round((startOfDay(now) - startOfDay(new Date(created))) / day);
-  if (age <= 0) return { key: "today", label: "Today", rank: 0 };
-  if (age === 1) return { key: "yesterday", label: "Yesterday", rank: 1 };
-  if (age <= 7) return { key: "week", label: "Previous 7 days", rank: 2 };
-  if (age <= 30) return { key: "month", label: "Previous 30 days", rank: 3 };
+  if (age <= 0) return { key: "today", label: t("library.bucket.today"), rank: 0 };
+  if (age === 1) return { key: "yesterday", label: t("library.bucket.yesterday"), rank: 1 };
+  if (age <= 7) return { key: "week", label: t("library.bucket.week"), rank: 2 };
+  if (age <= 30) return { key: "month", label: t("library.bucket.month"), rank: 3 };
   const then = new Date(created);
   const months =
     (now.getFullYear() - then.getFullYear()) * 12 + (now.getMonth() - then.getMonth());
   return {
     key: `m${then.getFullYear()}-${then.getMonth()}`,
-    label: MONTH_FORMAT.format(then),
+    label: monthLabel(then),
     rank: 4 + Math.max(months, 0),
   };
 }
 
 function lengthBucket(seconds: number | null): Bucket {
-  if (seconds == null) return { key: "unknown", label: "No length yet", rank: 4 };
-  if (seconds < 10) return { key: "short", label: "Under 10 seconds", rank: 0 };
-  if (seconds < 30) return { key: "medium", label: "10 – 30 seconds", rank: 1 };
-  if (seconds < 120) return { key: "long", label: "30 seconds – 2 minutes", rank: 2 };
-  return { key: "xlong", label: "Over 2 minutes", rank: 3 };
+  if (seconds == null) return { key: "unknown", label: t("library.bucket.noLength"), rank: 4 };
+  if (seconds < 10) return { key: "short", label: t("library.bucket.short"), rank: 0 };
+  if (seconds < 30) return { key: "medium", label: t("library.bucket.medium"), rank: 1 };
+  if (seconds < 120) return { key: "long", label: t("library.bucket.long"), rank: 2 };
+  return { key: "xlong", label: t("library.bucket.xlong"), rank: 3 };
 }
 
 const TYPE_RANK: Record<ItemType, number> = { speech: 0, music: 1, sfx: 2, export: 3 };
@@ -255,21 +259,21 @@ function bucketOf(item: LibraryItem, by: GroupBy, now: Date): Bucket {
     case "length":
       return lengthBucket(item.seconds);
     case "type":
-      return { key: item.type, label: TYPE_LABEL[item.type], rank: TYPE_RANK[item.type] };
+      return { key: item.type, label: t(TYPE_LABEL[item.type]), rank: TYPE_RANK[item.type] };
     case "voice":
       // Everything that isn't speech has no voice; keep it together, at the end.
       return item.voice
         ? { key: `v:${item.voice}`, label: item.voice, rank: 0 }
-        : { key: "no-voice", label: "No voice", rank: 1 };
+        : { key: "no-voice", label: t("library.bucket.noVoice"), rank: 1 };
     case "engine":
       return item.engine
         ? { key: `e:${item.engine}`, label: item.engine, rank: 0 }
-        : { key: "no-engine", label: "Unknown engine", rank: 1 };
+        : { key: "no-engine", label: t("library.bucket.noEngine"), rank: 1 };
     case "format": {
       const format = item.format ? item.format.toUpperCase() : "";
       return format
         ? { key: `f:${format}`, label: format, rank: 0 }
-        : { key: "no-format", label: "No file yet", rank: 1 };
+        : { key: "no-format", label: t("library.bucket.noFormat"), rank: 1 };
     }
     default:
       return { key: "all", label: "", rank: 0 };
@@ -318,7 +322,7 @@ export function groupItems(
     .sort(
       (a, b) =>
         compareRank(a, b) ||
-        a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+        compareText(a.label, b.label),
     )
     .map(({ rank: _rank, ...group }) => group);
 }
