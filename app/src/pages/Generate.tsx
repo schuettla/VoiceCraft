@@ -36,12 +36,15 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { formatNumber, t as translate, useT, type MessageKey } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { DownloadIcon, FolderIcon, SpinnerIcon, TrashIcon, WandIcon } from "../components/icons";
 
 const ACTIVE: Generation["status"][] = ["queued", "processing"];
+
+const SWITCH = ["off", "on"] as const;
 
 /** What the page makes: speech from a script, or a prompt for music / an effect. */
 const MODES = ["speech", "music", "sfx"] as const;
@@ -53,15 +56,17 @@ const MODE_DESCRIPTION: Record<Mode, MessageKey> = {
   sfx: "generate.desc.sfx",
 };
 
-/** Something the Library asks Generate to start from. */
+/** Something the Library or a transcript asks Generate to start from. */
 export type GenerateHandoff =
   | { kind: "clip"; source: ClipSource }
-  | { kind: "script"; profileId: string; text: string };
+  // No voice: a transcript has none, so the one already picked stays.
+  | { kind: "script"; profileId?: string; text: string };
 
 export function GeneratePage({
   health,
   onOpenModels,
   onOpenProfiles,
+  onOpenTranscribe,
   handoff,
   onHandoffUsed,
 }: {
@@ -70,6 +75,8 @@ export function GeneratePage({
   onOpenModels: () => void;
   /** Take the user to the Profiles page (create or pick a voice). */
   onOpenProfiles: () => void;
+  /** Take the user to the Transcribe page (a running transcription holds the queue). */
+  onOpenTranscribe: () => void;
   handoff?: GenerateHandoff | null;
   /** Called once the hand-off has been applied, so it isn't applied twice. */
   onHandoffUsed?: () => void;
@@ -90,6 +97,11 @@ export function GeneratePage({
   const [speed, setSpeed] = useState(1);
   const [chosenStyle, setStyle] = useState<KittenStyle | null>(null);
   const [seed, setSeed] = useState("");
+  const [enhanceChoice, setEnhanceChoice] = useRemembered<(typeof SWITCH)[number]>(
+    "voicecraft.generate.enhance",
+    "off",
+    SWITCH,
+  );
   const [busy, setBusy] = useState(false);
   const [voiceMenu, setVoiceMenu] = useState(false);
   // A finished clip the Music / Sound FX form starts from, when the user chose "Edit".
@@ -109,7 +121,7 @@ export function GeneratePage({
       setSource(handoff.source);
     } else {
       setMode("speech");
-      setProfileId(handoff.profileId);
+      if (handoff.profileId) setProfileId(handoff.profileId);
       setText(handoff.text);
     }
     onHandoffUsed?.();
@@ -232,6 +244,11 @@ export function GeneratePage({
     [models],
   );
 
+  // The remembered choice only counts while the enhancer is actually there.
+  const enhancer = models.find((item) => item.category === "enhance");
+  const enhancerReady = !!enhancer && speechState(enhancer) === "ready";
+  const enhance = enhancerReady && enhanceChoice === "on";
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!profileId) return;
@@ -243,6 +260,7 @@ export function GeneratePage({
         speed: kitten ? 1 : speed,
         output_format: format,
         ...(voiceModel ? { model_id: voiceModel.id } : {}),
+        ...(enhance ? { enhance: true } : {}),
         // Only KittenTTS 2 reads these; the backend ignores them elsewhere.
         ...(kitten ? { preset: style, ...(seed ? { seed: Number(seed) } : {}) } : {}),
       });
@@ -558,6 +576,34 @@ export function GeneratePage({
                     </div>
                   </Field>
                 )}
+
+                {enhancer && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="vc-enhance" className="text-[11.5px] font-medium text-ink-200">
+                        {t("generate.enhance")}
+                      </label>
+                      <Switch
+                        id="vc-enhance"
+                        checked={enhance}
+                        disabled={!enhancerReady}
+                        onCheckedChange={(on) => setEnhanceChoice(on ? "on" : "off")}
+                      />
+                    </div>
+                    <p className="text-[11px] leading-snug text-muted-foreground">
+                      {enhancerReady ? t("generate.enhance.hint") : t("generate.enhance.missing")}{" "}
+                      {!enhancerReady && (
+                        <button
+                          type="button"
+                          onClick={onOpenModels}
+                          className="text-primary hover:underline"
+                        >
+                          {t("generate.enhance.get")}
+                        </button>
+                      )}
+                    </p>
+                  </div>
+                )}
               </div>
 
               {/* Pinned action dock: format + the one button that matters. */}
@@ -592,6 +638,8 @@ export function GeneratePage({
             exportFormat={preferences.default_output_format}
             onChanged={refresh}
             onEdit={startEdit}
+            transcribing={!!health?.transcribing}
+            onOpenTranscribe={onOpenTranscribe}
           />
         </div>
       </div>
@@ -645,6 +693,8 @@ function SessionPanel({
   exportFormat,
   onChanged,
   onEdit,
+  transcribing,
+  onOpenTranscribe,
 }: {
   /** Only the clips of this mode are listed. */
   mode: Mode;
@@ -656,6 +706,9 @@ function SessionPanel({
   onChanged: () => void | Promise<void>;
   /** Start a new clip from this one (music and effects only). */
   onEdit: (clip: Generation) => void;
+  /** A transcription is running, so queued jobs wait for it. */
+  transcribing: boolean;
+  onOpenTranscribe: () => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -746,6 +799,18 @@ function SessionPanel({
                   <Layers className="size-3 text-primary" />
                   {t("session.activeQueue")}
                 </div>
+                {transcribing && running.some((g) => g.status === "queued") && (
+                  <Notice
+                    tone="info"
+                    action={
+                      <Button type="button" size="xs" variant="secondary" onClick={onOpenTranscribe}>
+                        {t("transcribe.blocking.show")}
+                      </Button>
+                    }
+                  >
+                    {t("transcribe.blocking")}
+                  </Notice>
+                )}
                 {running.map((g) => (
                   <TrackRow
                     key={g.id}

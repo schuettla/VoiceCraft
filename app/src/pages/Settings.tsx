@@ -5,7 +5,7 @@ import { formatBytes, formatDuration } from "../lib/format";
 import { SPEECH_LANGUAGES, setCachedPreferences } from "../lib/preferences";
 import { useToast } from "../components/Toaster";
 import { useConfirm } from "../components/Confirm";
-import { isTauri, openExternal } from "../lib/tauri";
+import { dictationApi, isTauri, openExternal, type DictationStatus } from "../lib/tauri";
 import {
   autoCheckEnabled,
   checkForUpdate,
@@ -16,7 +16,7 @@ import {
 import { ATTRIBUTIONS } from "../lib/attributions";
 import { useRemembered } from "../lib/remember";
 import { THEMES, THEME_META, useTheme } from "../lib/theme";
-import { AudioLines, Check, Cpu, HardDrive, Info, Languages, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { AudioLines, Check, Cpu, HardDrive, Info, Keyboard, Languages, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { ExternalLink } from "../components/ExternalLink";
 import { BrandMark } from "../components/AppSidebar";
 import {
@@ -99,6 +99,7 @@ const CATEGORIES = [
   { id: "hardware", icon: Cpu },
   { id: "defaults", icon: SlidersHorizontal },
   { id: "generation", icon: AudioLines },
+  { id: "dictation", icon: Keyboard },
   { id: "storage", icon: HardDrive },
   { id: "updates", icon: RefreshCw },
   { id: "about", icon: Info },
@@ -199,7 +200,8 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
     }
   }
 
-  const categories = CATEGORIES.filter((item) => item.id !== "updates" || isTauri());
+  // Updates and hotkey dictation belong to the desktop app.
+  const categories = CATEGORIES.filter((item) => (item.id !== "updates" && item.id !== "dictation") || isTauri());
   const [category, setCategory] = useRemembered<CategoryId>(
     "voicecraft.settings.category",
     "general",
@@ -472,6 +474,10 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
           </>
         )}
 
+        {category === "dictation" && (
+          <DictationSection preferences={preferences} savePreference={savePreference} />
+        )}
+
         {category === "storage" && (
           <>
             <PaneHeading
@@ -521,6 +527,16 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
                 </SettingRow>
               ))}
 
+              <SettingRow
+                label={t("settings.keepTranscriptAudio")}
+                description={t("settings.keepTranscriptAudio.description")}
+              >
+                <Switch
+                  checked={preferences.keep_transcript_audio}
+                  onCheckedChange={(checked) => void savePreference({ keep_transcript_audio: checked })}
+                  aria-label={t("settings.keepTranscriptAudio")}
+                />
+              </SettingRow>
               <SettingRow label={t("settings.reclaim")} description={t("settings.reclaim.hint")}>
                 <Button size="sm" variant="secondary" disabled={busy === "cleanup"} onClick={cleanup}>
                   {t("settings.reclaim")}
@@ -648,6 +664,213 @@ export function SettingsPage({ onRunSetup }: { onRunSetup: () => void }) {
           </>
         )}
     </SettingsLayout>
+  );
+}
+
+/** Keys the hotkey can end in, as the shell spells them; null for one it can't use. */
+function mainKeyOf(code: string): string | null {
+  const letter = /^Key([A-Z])$/.exec(code);
+  if (letter) return letter[1];
+  const digit = /^Digit(\d)$/.exec(code);
+  if (digit) return digit[1];
+  const fn = /^F(\d{1,2})$/.exec(code);
+  if (fn && Number(fn[1]) >= 1 && Number(fn[1]) <= 24) return `F${fn[1]}`;
+  return code === "Space" ? "Space" : null;
+}
+
+const DEFAULT_HOTKEY = "Ctrl+Shift+Space";
+/** What the shell calls the key with the logo: Cmd on a Mac, Super on Linux, Win on Windows. */
+const META_KEY = /Mac/i.test(navigator.userAgent) ? "Cmd" : /Linux|X11/i.test(navigator.userAgent) ? "Super" : "Win";
+
+/** Shows the hotkey; click, then press the keys you want. */
+function HotkeyField({ value, onChange }: { value: string; onChange: (hotkey: string) => void }) {
+  const t = useT();
+  const [capturing, setCapturing] = useState(false);
+
+  useEffect(() => {
+    if (!capturing) return;
+    const onKey = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") return setCapturing(false);
+      const main = mainKeyOf(event.code);
+      if (!main) return; // only modifiers so far
+      const mods = [
+        event.ctrlKey && "Ctrl",
+        event.altKey && "Alt",
+        event.shiftKey && "Shift",
+        event.metaKey && META_KEY,
+      ].filter(Boolean);
+      setCapturing(false);
+      onChange([...mods, main].join("+"));
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [capturing, onChange]);
+
+  return (
+    <div className="flex items-center gap-2">
+      {capturing ? (
+        <span className="rounded-md border border-primary/60 bg-secondary px-2.5 py-1 text-xs text-foreground">
+          {t("dictation.hotkey.press")}
+        </span>
+      ) : (
+        <span className="flex gap-1">
+          {value.split("+").map((key, index) => (
+            <kbd
+              key={`${key}-${index}`}
+              className="rounded border border-border bg-secondary px-1.5 py-0.5 font-mono text-[11px] text-foreground"
+            >
+              {key}
+            </kbd>
+          ))}
+        </span>
+      )}
+      <Button size="xs" variant="secondary" onClick={() => setCapturing((on) => !on)}>
+        {t("dictation.hotkey.change")}
+      </Button>
+      {value !== DEFAULT_HOTKEY && !capturing && (
+        <Button size="xs" variant="ghost" onClick={() => onChange(DEFAULT_HOTKEY)}>
+          {t("dictation.hotkey.reset")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Hotkey dictation (plans/transcribe.md §4.8). The choices are saved by the
+ * backend like every preference; the shell reads that file itself, so after each
+ * change it is told to look again.
+ */
+function DictationSection({
+  preferences,
+  savePreference,
+}: {
+  preferences: Preferences;
+  savePreference: (patch: Partial<Preferences>) => Promise<void>;
+}) {
+  const t = useT();
+  const [status, setStatus] = useState<DictationStatus | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [modelReady, setModelReady] = useState<boolean | null>(null);
+
+  const refreshStatus = useCallback(async () => {
+    try {
+      const next = await dictationApi.status();
+      setStatus(next);
+      setProblem(next.error);
+    } catch {
+      setStatus(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshStatus();
+    api
+      .transcriptionEngine("parakeet")
+      .then((engine) => setModelReady(engine.ready))
+      .catch(() => setModelReady(null));
+  }, [refreshStatus]);
+
+  async function change(patch: Partial<Preferences>) {
+    await savePreference(patch);
+    try {
+      await dictationApi.reload();
+      setProblem(null);
+    } catch (caught) {
+      setProblem(String(caught));
+    }
+    await refreshStatus();
+  }
+
+  async function setAutostart(enabled: boolean) {
+    try {
+      await dictationApi.autostart(enabled);
+    } catch (caught) {
+      setProblem(String(caught));
+    }
+    await refreshStatus();
+  }
+
+  const supported = status?.supported !== false;
+  const usable = isTauri() && supported;
+  const problemText = problem
+    ? hasMessage(`dictation.error.${problem}`)
+      ? t(`dictation.error.${problem}` as MessageKey)
+      : problem
+    : null;
+
+  return (
+    <>
+      <PaneHeading title={t("dictation.title")} description={t("dictation.description")} />
+      {!isTauri() && <Notice tone="info">{t("dictation.desktopOnly")}</Notice>}
+      {isTauri() && !supported && <Notice tone="info">{problemText ?? t("dictation.unsupported")}</Notice>}
+      {usable && preferences.dictation_enabled && modelReady === false && (
+        <Notice tone="warn">{t("dictation.needsModel")}</Notice>
+      )}
+      {usable && preferences.dictation_enabled && problemText && <Notice tone="bad">{problemText}</Notice>}
+      {usable && preferences.dictation_enabled && status?.active && (
+        <Notice tone="good">{t("dictation.howto", { hotkey: preferences.dictation_hotkey })}</Notice>
+      )}
+      <Group>
+        <SettingRow label={t("dictation.enable")} description={t("dictation.enable.description")}>
+          <Switch
+            disabled={!usable}
+            checked={preferences.dictation_enabled}
+            onCheckedChange={(checked) => void change({ dictation_enabled: checked })}
+            aria-label={t("dictation.enable")}
+          />
+        </SettingRow>
+        <SettingRow label={t("dictation.hotkey")} description={t("dictation.hotkey.description")}>
+          <HotkeyField
+            value={preferences.dictation_hotkey}
+            onChange={(hotkey) => usable && void change({ dictation_hotkey: hotkey })}
+          />
+        </SettingRow>
+        <SettingRow label={t("dictation.mode")} description={t("dictation.mode.description")}>
+          <OptionSelect
+            className="w-64"
+            size="sm"
+            disabled={!usable}
+            value={preferences.dictation_mode}
+            onChange={(value) => void change({ dictation_mode: value as Preferences["dictation_mode"] })}
+            options={[
+              { value: "hold", label: t("dictation.mode.hold") },
+              { value: "toggle", label: t("dictation.mode.toggle") },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow label={t("dictation.insert")} description={t("dictation.insert.description")}>
+          <OptionSelect
+            className="w-40"
+            size="sm"
+            disabled={!usable}
+            value={preferences.dictation_insert}
+            onChange={(value) => void change({ dictation_insert: value as Preferences["dictation_insert"] })}
+            options={[
+              { value: "type", label: t("dictation.insert.type") },
+              { value: "paste", label: t("dictation.insert.paste") },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow label={t("dictation.keep")} description={t("dictation.keep.description")}>
+          <Switch
+            checked={preferences.dictation_keep}
+            onCheckedChange={(checked) => void savePreference({ dictation_keep: checked })}
+            aria-label={t("dictation.keep")}
+          />
+        </SettingRow>
+        <SettingRow label={t("dictation.autostart")} description={t("dictation.autostart.description")}>
+          <Switch
+            disabled={!usable}
+            checked={status?.autostart ?? false}
+            onCheckedChange={(checked) => void setAutostart(checked)}
+            aria-label={t("dictation.autostart")}
+          />
+        </SettingRow>
+      </Group>
+    </>
   );
 }
 

@@ -9,6 +9,12 @@ import { Badge, Notice } from "./common";
 import { Button } from "@/components/ui/button";
 import { t as translate, useT } from "@/i18n";
 
+/** What a row reads of an engine (music, sound effects or transcription). */
+export type PanelEngine = Pick<
+  AudioEngine,
+  "name" | "label" | "installed" | "supported" | "unsupported_reason" | "download_estimate_bytes"
+>;
+
 /** Keep the tail only; a package install prints hundreds of lines. */
 const LOG_LINES = 200;
 /** The backend is restarted after a job; wait this long for it to answer again. */
@@ -17,7 +23,7 @@ const RESTART_WAIT_ATTEMPTS = 30;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Install / remove the Python packages of the music and sound-effect engines.
+ * Install / remove the Python packages of the on-demand engines.
  *
  * Weights are separate (the model list below). An install stops the backend,
  * runs `uv pip install` in the shared runtime and starts the backend again, so
@@ -27,7 +33,7 @@ export function EnginePanel({
   engines,
   onChanged,
 }: {
-  engines: AudioEngine[];
+  engines: PanelEngine[];
   /** Reload the page state. Must throw while the backend isn't answering. */
   onChanged: () => Promise<void>;
 }) {
@@ -84,7 +90,7 @@ export function EnginePanel({
     }
   }
 
-  async function run(engine: AudioEngine, action: "install" | "uninstall") {
+  async function run(engine: PanelEngine, action: "install" | "uninstall") {
     // One package serves both Stable Audio 3 engines (music and sound effects),
     // so changing one changes the other. Say so before it happens.
     const shared = engine.name.startsWith("sa3_") ? `\n\n${t("enginePanel.sharedNote")}` : "";

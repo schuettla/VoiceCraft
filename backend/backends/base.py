@@ -7,6 +7,7 @@ from Voicebox later means dropping in one file.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
@@ -167,6 +168,87 @@ class AudioBackend(Protocol):
 
     def generate(self, spec: AudioSpec, out_path: Path) -> SynthesisResult:
         """Write a WAV to `out_path` (the job transcodes it if another format was asked for)."""
+
+    def unload(self) -> None:
+        ...
+
+
+@dataclass(slots=True)
+class TranscriptLine:
+    """One timed line of speech. `words` holds [start, end, word] triples."""
+
+    start: float
+    end: float
+    text: str
+    words: list[list] | None = None
+
+
+@dataclass(slots=True)
+class Transcription:
+    """What a transcription engine heard. `lines` is produced as it decodes, so
+    the caller can save each one, report progress and stop between two."""
+
+    duration_seconds: float
+    lines: Iterator[TranscriptLine]
+    language: str | None = None
+    device: str | None = None
+    warning: str | None = None
+
+
+@runtime_checkable
+class TranscriptionBackend(Protocol):
+    """Speech to text. The same lifecycle as the other engines, so the registry,
+    the unload-before-job rule and the idle unload cover it too."""
+
+    name: str
+    kind: str                         # "transcribe"
+    optional: bool                    # always True: installed on demand
+
+    def available(self) -> bool:
+        """True if the engine's packages import — cheap, must not download anything."""
+
+    def is_loaded(self) -> bool:
+        ...
+
+    def device(self) -> str | None:
+        ...
+
+    def load(self) -> None:
+        ...
+
+    def transcribe(self, path: Path) -> Transcription:
+        """Read any audio or video file and return its speech as timed lines."""
+
+    def unload(self) -> None:
+        ...
+
+
+@runtime_checkable
+class LiveBackend(Protocol):
+    """Speech to text while it is being spoken: short pieces of audio, on the CPU."""
+
+    name: str
+    kind: str                         # "transcribe"
+    optional: bool
+    uses_gpu: bool                    # False: the unload-before-job rule skips it
+
+    def available(self) -> bool:
+        ...
+
+    def is_loaded(self) -> bool:
+        ...
+
+    def device(self) -> str | None:
+        ...
+
+    def busy(self) -> bool:
+        """In use right now, so it must stay loaded."""
+
+    def load(self) -> None:
+        ...
+
+    def recognize(self, samples) -> tuple[str, list[tuple[float, float, str]]]:
+        """The text and timed words of 16 kHz mono float samples."""
 
     def unload(self) -> None:
         ...

@@ -28,6 +28,12 @@ def _sqlite_pragmas(dbapi_connection, _record):  # pragma: no cover - driver hoo
     cursor.execute("PRAGMA journal_mode=WAL")
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
+    # SQLite's LIKE and lower() only fold ASCII; search has to find "Über" for "über".
+    dbapi_connection.create_function("vc_casefold", 1, _casefold, deterministic=True)
+
+
+def _casefold(value):  # pragma: no cover - called by SQLite
+    return value.casefold() if isinstance(value, str) else value
 
 
 SessionLocal = sessionmaker(bind=_engine, autoflush=False, expire_on_commit=False)

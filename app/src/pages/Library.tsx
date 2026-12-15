@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
+  Captions,
   Copy,
   FileAudio,
   FilterX,
@@ -106,9 +107,12 @@ const KIND_COLOR: Record<string, string> = {
  */
 export function LibraryPage({
   onOpenInGenerate,
+  onOpenTranscript,
 }: {
   /** Send a clip or a script back to the Generate page. */
   onOpenInGenerate: (handoff: GenerateHandoff) => void;
+  /** Show a transcript on the Transcribe page. */
+  onOpenTranscript: (id: string) => void;
 }) {
   const t = useT();
   const toast = useToast();
@@ -380,6 +384,14 @@ export function LibraryPage({
     }
   }
 
+  async function transcribe(source: { generation_id: string } | { asset_id: string }) {
+    try {
+      onOpenTranscript((await api.createTranscript(source)).id);
+    } catch (error) {
+      toast((error as Error).message, "error");
+    }
+  }
+
   async function copyText(text: string) {
     try {
       await navigator.clipboard.writeText(text);
@@ -500,6 +512,13 @@ export function LibraryPage({
             {formatWhen(asset.created_at)}
           </span>
           <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition-opacity group-hover:opacity-100">
+            <IconButton
+              label={t("transcribe.fromLibrary")}
+              size="icon-xs"
+              onClick={() => transcribe({ asset_id: asset.id })}
+            >
+              <Captions />
+            </IconButton>
             <IconButton label={t("library.showFile")} size="icon-xs" onClick={() => reveal(asset.path)}>
               <FolderIcon />
             </IconButton>
@@ -668,6 +687,9 @@ export function LibraryPage({
               ) : null}
               {done && (
                 <>
+                  <DropdownMenuItem onSelect={() => transcribe({ generation_id: g.id })}>
+                    <Captions /> {t("transcribe.fromLibrary")}
+                  </DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => reveal(g.audio_path!)}>
                     <FolderIcon /> {t("library.showFile")}
                   </DropdownMenuItem>

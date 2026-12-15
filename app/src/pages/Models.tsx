@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Download, FolderOpen, HardDrive, KeyRound, Loader2, X } from "lucide-react";
 import { api } from "../lib/api";
-import type { AudioEngine, Model, Models } from "../lib/types";
+import type { AudioEngine, Model, Models, TranscriptionEngine } from "../lib/types";
 import { formatBytes } from "../lib/format";
 import { useToast } from "../components/Toaster";
 import { ExternalLink } from "../components/ExternalLink";
@@ -25,6 +25,7 @@ export function ModelsPage() {
   const confirm = useConfirm();
   const [data, setData] = useState<Models | null>(null);
   const [engines, setEngines] = useState<AudioEngine[]>([]);
+  const [transcription, setTranscription] = useState<TranscriptionEngine | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -33,9 +34,14 @@ export function ModelsPage() {
 
   /** Reload models and engines together; throws while the backend is down. */
   const reload = useCallback(async () => {
-    const [models, audioEngines] = await Promise.all([api.listModels(), api.listAudioEngines()]);
+    const [models, audioEngines, transcribeEngine] = await Promise.all([
+      api.listModels(),
+      api.listAudioEngines(),
+      api.transcriptionEngine(),
+    ]);
     setData(models);
     setEngines(audioEngines);
+    setTranscription(transcribeEngine);
     setError(null);
   }, []);
 
@@ -167,7 +173,13 @@ export function ModelsPage() {
               }
             >
               <EnginePanel
-                engines={engines.filter((engine) => engine.kind === category.id)}
+                engines={
+                  category.id === "transcribe"
+                    ? transcription
+                      ? [transcription]
+                      : []
+                    : engines.filter((engine) => engine.kind === category.id)
+                }
                 onChanged={reload}
               />
               <div className="divide-y divide-border/70 overflow-hidden rounded-lg border border-border bg-card">
@@ -352,6 +364,12 @@ function ModelRow({
   const t = useT();
   const job = model.job;
   const running = job?.state === "downloading" || job?.state === "queued";
+  // The enhancer works on a finished take: it has no voices and there is nothing
+  // to choose between, so the engine-and-checkpoint wording doesn't apply.
+  const enhancer = model.category === "enhance";
+  // Neither it nor transcription makes speech, so the voice wording doesn't apply.
+  const transcriber = model.category === "transcribe";
+  const noVoices = enhancer || transcriber;
   const size = model.downloaded
     ? formatBytes(model.size_bytes)
     : formatBytes(model.download_estimate_bytes);
@@ -378,7 +396,7 @@ function ModelRow({
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex flex-wrap items-center gap-1.5">
             <span className="text-[13px] font-semibold text-foreground">{model.title}</span>
-            {model.active && (
+            {model.active && !noVoices && (
               <Badge tone="busy" dot>
                 {t("models.badge.inUse")}
               </Badge>
@@ -433,17 +451,26 @@ function ModelRow({
               <span className="font-mono text-[11px] text-foreground">{model.repo_id}</span>
             </Detail>
             <Detail label={t("models.detail.engine")}>{model.engine}</Detail>
-            <Detail label={t("models.detail.cloning")}>
-              {model.clones_voices ? t("models.detail.cloning.yes") : t("models.detail.cloning.no")}
-            </Detail>
+            {!noVoices && (
+              <Detail label={t("models.detail.cloning")}>
+                {model.clones_voices ? t("models.detail.cloning.yes") : t("models.detail.cloning.no")}
+              </Detail>
+            )}
             <Detail label={t("models.detail.hardware")}>
-              {model.needs_gpu ? t("models.detail.gpu") : t("models.detail.cpu")}
+              {model.needs_gpu
+                ? t("models.detail.gpu")
+                : model.engine === "whisper"
+                  ? t("models.detail.gpuOrCpu")
+                  : t("models.detail.cpu")}
             </Detail>
-            <Detail label={t("models.detail.languages")}>
-              <span className="truncate" title={model.languages.map(languageName).join(", ")}>
-                {model.languages.map(languageName).join(", ") || "—"}
-              </span>
-            </Detail>
+            {/* Whisper's ~99 languages are in its summary, not a list worth printing. */}
+            {(!transcriber || model.languages.length > 0) && (
+              <Detail label={t("models.detail.languages")}>
+                <span className="truncate" title={model.languages.map(languageName).join(", ")}>
+                  {model.languages.map(languageName).join(", ") || "—"}
+                </span>
+              </Detail>
+            )}
             <Detail label={t("models.detail.onDisk")}>
               <span className="font-mono">
                 {model.downloaded ? formatBytes(model.size_bytes) : t("models.detail.notDownloaded")}
@@ -512,7 +539,7 @@ function ModelRow({
               </>
             )}
 
-            {model.active && model.downloaded && (
+            {model.active && model.downloaded && !noVoices && (
               <span className="text-[11px] text-muted-foreground">
                 {t("models.usesCheckpoint", { engine: model.engine })}
               </span>

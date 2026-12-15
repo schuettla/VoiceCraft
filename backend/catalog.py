@@ -41,6 +41,10 @@ APACHE_2 = "https://www.apache.org/licenses/LICENSE-2.0"
 # `backends`, which imports it).
 COMPANION_SA3_TEXT_ENCODER = "sa3-text-encoder"
 
+# The speech enhancer's "engine". It is not in the backends/ registry: it runs on
+# the CPU and loads per job (services/enhance_service.py).
+ENHANCER_ENGINE = "lavasr"
+
 
 @dataclass(frozen=True, slots=True)
 class ExtraFile:
@@ -99,6 +103,9 @@ class ModelSpec:
     # The longest clip this checkpoint makes, when it differs from its engine's
     # usual limit (0 = the engine's own).
     max_seconds: float = 0.0
+    # A commit of `repo_id` to fetch instead of the latest, for weights that only
+    # fit the code the app carries. Empty: the latest.
+    revision: str = ""
 
     @property
     def download_estimate_bytes(self) -> int:
@@ -193,6 +200,8 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("speech", "Speech generation"),
     ("music", "Music generation"),
     ("sfx", "Sound effects"),
+    ("enhance", "Speech enhancement"),
+    ("transcribe", "Transcription"),
 )
 
 MODELS: tuple[ModelSpec, ...] = (
@@ -513,6 +522,73 @@ MODELS: tuple[ModelSpec, ...] = (
         gated=True,
         notes=SA3_COMMON_NOTES + (
             "Trained on licensed (AudioSparx) and Creative Commons (Freesound) recordings.",
+        ),
+    ),
+    ModelSpec(
+        id="lavasr-enhancer",
+        repo_id="YatharthS/LavaSR",
+        title="LavaSR speech enhancer",
+        category="enhance",
+        engine=ENHANCER_ENGINE,
+        summary="Adds the high frequencies that generated speech is missing and saves "
+                "it at 48 kHz. Runs on the CPU, many times faster than real time.",
+        size_bytes=54 * MB,
+        default=True,
+        needs_gpu=False,
+        languages=("en",),
+        # Only the bandwidth model: the repo's denoiser and older version are not used.
+        allow_patterns=("enhancer_v2/pytorch_model.bin",),
+        revision="b98dc8be472da45ab7b6346ad7997e1dfeb5911d",
+        license_name="Apache 2.0",
+        license_url=APACHE_2,
+        notes=(
+            "Turn it on with the \"Enhance audio\" switch on the Generate page.",
+            "Trained on English speech; listen before relying on it for other languages.",
+            "For speech only. It is not applied to music or sound effects.",
+        ),
+    ),
+    ModelSpec(
+        id="whisper-large-v3-turbo",
+        repo_id="mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        title="Whisper large-v3-turbo",
+        category="transcribe",
+        engine="whisper",
+        summary="Turns audio and video files into timed text, in about 99 languages.",
+        size_bytes=int(1.62 * GB),
+        default=True,
+        needs_gpu=False,
+        optional_engine=True,
+        allow_patterns=("config.json", "model.bin", "preprocessor_config.json",
+                        "tokenizer.json", "vocabulary.*"),
+        license_name="MIT",
+        license_url="https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+        notes=(
+            "Uses an NVIDIA GPU when there is one (about 1.2 GB of VRAM); on a CPU it is "
+            "many times slower.",
+        ),
+    ),
+    ModelSpec(
+        id="parakeet-tdt-0.6b-v3",
+        repo_id="istupakov/parakeet-tdt-0.6b-v3-onnx",
+        title="Parakeet TDT 0.6B v3 (int8)",
+        category="transcribe",
+        engine="parakeet",
+        summary="Shows the text of a recording while you speak, in 25 European "
+                "languages. Runs on the CPU.",
+        size_bytes=int(0.67 * GB),
+        default=True,
+        needs_gpu=False,
+        optional_engine=True,
+        languages=("en", "de", "es", "fr", "it", "pt", "nl", "pl", "cs", "da", "el", "bg",
+                   "hr", "et", "fi", "hu", "lv", "lt", "mt", "ro", "sk", "sl", "sv", "ru", "uk"),
+        allow_patterns=("config.json", "vocab.txt", "nemo128.onnx",
+                        "encoder-model.int8.onnx", "decoder_joint-model.int8.onnx"),
+        license_tier=TIER_CONDITIONAL,
+        license_name="CC BY 4.0",
+        license_url="https://creativecommons.org/licenses/by/4.0/",
+        notes=(
+            "Parakeet TDT 0.6B v3 by NVIDIA, CC BY 4.0; ONNX conversion by istupakov.",
+            "Needs about 1 GB of memory while a recording runs.",
         ),
     ),
 )

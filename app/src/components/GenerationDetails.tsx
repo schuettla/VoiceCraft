@@ -48,6 +48,7 @@ export function GenerationDetails({
   const options = Object.entries(g.params ?? {}).filter(
     ([key, value]) =>
       key !== "lyrics" &&
+      key !== "enhance" &&
       (typeof value === "number" || typeof value === "boolean" || (typeof value === "string" && value !== "")),
   );
 
@@ -57,6 +58,7 @@ export function GenerationDetails({
     [t("details.length"), g.duration_seconds != null ? formatDuration(g.duration_seconds) : null],
     [t("details.format"), g.format ? g.format.toUpperCase() : null],
     [t("details.device"), g.device],
+    [t("details.enhanced"), g.params?.enhance === true ? t("details.enhanced.yes") : null],
     [t("details.created"), formatDateTime(parseWhen(g.created_at))],
     ...options.map(([key, value]): [string, ReactNode] => [humanize(key), String(value)]),
   ].filter((fact): fact is [string, ReactNode] => fact[1] != null && fact[1] !== "");

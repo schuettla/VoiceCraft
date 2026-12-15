@@ -273,7 +273,9 @@ def test_generation_columns() -> None:
               {e["name"]: e["model_id"] for e in health["engines"]} == {
                   "qwen": "qwen3-tts-0.6b", "kokoro": "kokoro-82m", "kitten": "kitten-tts-2",
                   "acestep": "acestep-1.5-turbo", "moss_sfx": "moss-sfx-v2",
-                  "sa3_music": "sa3-small-music", "sa3_sfx": "sa3-small-sfx"})
+                  "sa3_music": "sa3-small-music", "sa3_sfx": "sa3-small-sfx",
+                  "whisper": "whisper-large-v3-turbo",
+                  "parakeet": "parakeet-tdt-0.6b-v3"})
 
         test_kitten_options(client)
 

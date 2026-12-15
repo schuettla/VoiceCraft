@@ -3,6 +3,7 @@ import {
   AudioLines,
   AudioWaveform,
   Boxes,
+  Captions,
   Library,
   Settings,
   UserRound,
@@ -29,7 +30,14 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 
-export type View = "profiles" | "generate" | "library" | "edit" | "models" | "settings";
+export type View =
+  | "profiles"
+  | "generate"
+  | "transcribe"
+  | "library"
+  | "edit"
+  | "models"
+  | "settings";
 
 type NavItem = { id: View; icon: LucideIcon };
 
@@ -39,6 +47,7 @@ export const NAV_GROUPS: { id: "create" | "audio" | "system"; items: NavItem[] }
     items: [
       { id: "generate", icon: AudioLines },
       { id: "profiles", icon: UserRound },
+      { id: "transcribe", icon: Captions },
     ],
   },
   {
@@ -59,21 +68,24 @@ export const NAV_GROUPS: { id: "create" | "audio" | "system"; items: NavItem[] }
 
 const POLL_MS = 5000;
 
-/** Queued/running generations and model downloads, for the badges in the nav. */
-function useActivity(): { jobs: number; downloads: number } {
-  const [activity, setActivity] = useState({ jobs: 0, downloads: 0 });
+/** Running jobs and model downloads, for the badges in the nav. */
+function useActivity(): { jobs: number; downloads: number; transcripts: number } {
+  const [activity, setActivity] = useState({ jobs: 0, downloads: 0, transcripts: 0 });
   useEffect(() => {
     let alive = true;
     const tick = () =>
-      Promise.all([api.listGenerations(20), api.listModels()])
-        .then(([generations, { models }]) => {
+      Promise.all([api.listGenerations(20), api.listModels(), api.listTranscripts()])
+        .then(([generations, { models }, list]) => {
           if (!alive) return;
           const jobs = generations.filter((g) => g.status === "queued" || g.status === "processing").length;
           const downloads = models.filter(
             (m) => m.job?.state === "queued" || m.job?.state === "downloading",
           ).length;
+          const transcripts = list.filter((x) => x.status === "queued" || x.status === "processing").length;
           setActivity((current) =>
-            current.jobs === jobs && current.downloads === downloads ? current : { jobs, downloads },
+            current.jobs === jobs && current.downloads === downloads && current.transcripts === transcripts
+              ? current
+              : { jobs, downloads, transcripts },
           );
         })
         .catch(() => undefined); // the status bar already reports an unreachable backend
@@ -123,9 +135,10 @@ export function AppSidebar({
   onRunSetup: () => void;
 }) {
   const t = useT();
-  const { jobs, downloads } = useActivity();
+  const { jobs, downloads, transcripts } = useActivity();
   const badges: Partial<Record<View, { text: string; className: string }>> = {
     generate: jobs ? { text: String(jobs), className: "border-(--vc-primary-border) bg-(--vc-primary-soft) !text-primary" } : undefined,
+    transcribe: transcripts ? { text: String(transcripts), className: "border-(--vc-primary-border) bg-(--vc-primary-soft) !text-primary" } : undefined,
     models: downloads ? { text: `${downloads}↓`, className: "bg-signal-teal/12 !text-signal-teal" } : undefined,
   };
   // The status bar runs under the sidebar, so the fixed sidebar column ends above it.

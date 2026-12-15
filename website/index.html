@@ -1,0 +1,558 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VoiceCraft: a local voice, music, sound and transcription studio</title>
+  <meta name="description" content="Clone voices, speak scripts, make music and sound effects, transcribe recordings and dictate into any app, and mix it all on a multitrack timeline. Free, open source, and runs on your own computer.">
+  <meta name="theme-color" content="#090b0d">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="VoiceCraft: a local voice, music, sound and transcription studio">
+  <meta property="og:description" content="Voice cloning, music, sound effects, transcription, dictation and a multitrack editor that run on your own computer.">
+  <meta property="og:image" content="./assets/social.jpg">
+  <link rel="icon" href="./assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="./assets/fonts/plex-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="./assets/fonts/plex-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./styles.css">
+  <script>document.documentElement.classList.add("js")</script>
+  <script src="./main.js" defer></script>
+</head>
+<body>
+  <svg width="0" height="0" class="sr-only" aria-hidden="true">
+    <symbol id="mark" viewBox="0 0 32 32">
+      <rect x="0.75" y="0.75" width="30.5" height="30.5" rx="4" fill="rgba(155,232,88,.12)" stroke="rgba(155,232,88,.45)" stroke-width="1.5"/>
+      <path d="M8 13v6M12 10v12M16 7v18M20 11v10M24 14v4" stroke="#9be858" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+    </symbol>
+  </svg>
+
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="nav" id="nav">
+    <div class="wrap nav-row">
+      <a class="brand" href="#top"><svg width="28" height="28" aria-hidden="true"><use href="#mark"/></svg><span>VoiceCraft</span></a>
+      <nav aria-label="Page">
+        <a href="#private">Privacy</a>
+        <a href="#create">Create</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#editor">Editor</a>
+        <a href="#transcribe">Transcribe</a>
+        <a href="#models">Models</a>
+        <a href="#faq">Questions</a>
+      </nav>
+      <a class="btn btn-ghost btn-sm" href="https://github.com/schuettla/VoiceCraft" rel="noopener">GitHub</a>
+      <a class="btn btn-primary btn-sm" href="#download">Download</a>
+    </div>
+    <div class="nav-progress" aria-hidden="true"></div>
+  </header>
+
+  <main id="main">
+    <!-- ============================== hero -->
+    <section class="hero" id="top">
+      <div class="wrap">
+        <h1>
+          <span class="line"><span>Your audio studio,</span></span>
+          <span class="line"><span>on your own computer.</span></span>
+        </h1>
+        <div class="hero-row">
+          <p class="lede">VoiceCraft clones voices and speaks your scripts, makes music and sound effects, and mixes them on a multitrack timeline. It also turns recordings, calls and your own dictation into text. Your voice samples, scripts and audio are not sent to a cloud.</p>
+          <div class="hero-cta">
+            <div class="cta-row">
+              <a class="btn btn-primary btn-lg" data-download href="https://github.com/schuettla/VoiceCraft/releases/latest" rel="noopener">Download VoiceCraft</a>
+              <a class="btn btn-ghost btn-lg" href="#create">See what it makes</a>
+            </div>
+            <p class="fine">Free and open source under MIT. For Windows, Linux and Apple Silicon Macs. Models carry their own licences.</p>
+          </div>
+        </div>
+
+        <figure class="studio" id="studio">
+          <div class="studio-bar">
+            <button class="play" type="button" id="play" aria-label="Pause the timeline animation">
+              <svg viewBox="0 0 16 16" class="i-play" aria-hidden="true"><path d="M4 2.5v11l10-5.5z"/></svg>
+              <svg viewBox="0 0 16 16" class="i-pause" aria-hidden="true"><path d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>
+            </button>
+            <output class="timecode" id="timecode">0:00.0</output>
+            <p class="script" id="script" aria-hidden="true"></p>
+          </div>
+
+          <div class="timeline">
+            <div class="ruler">
+              <span class="ruler-head">Tracks</span>
+              <div class="ruler-scale" id="ruler"></div>
+            </div>
+
+            <div class="track" data-track="voice">
+              <div class="track-head">
+                <span class="track-name">Voice</span>
+                <span class="ms">
+                  <button type="button" data-act="mute" aria-pressed="false" aria-label="Mute voice track">M</button>
+                  <button type="button" data-act="solo" aria-pressed="false" aria-label="Solo voice track">S</button>
+                </span>
+              </div>
+              <div class="lane"><canvas></canvas></div>
+            </div>
+
+            <div class="track" data-track="music">
+              <div class="track-head">
+                <span class="track-name">Music</span>
+                <span class="ms">
+                  <button type="button" data-act="mute" aria-pressed="false" aria-label="Mute music track">M</button>
+                  <button type="button" data-act="solo" aria-pressed="false" aria-label="Solo music track">S</button>
+                </span>
+                <button type="button" class="duck" role="switch" aria-checked="true" id="duck"><i></i><span>Duck under voice</span></button>
+              </div>
+              <div class="lane"><canvas></canvas></div>
+            </div>
+
+            <div class="track" data-track="sfx">
+              <div class="track-head">
+                <span class="track-name">Sound FX</span>
+                <span class="ms">
+                  <button type="button" data-act="mute" aria-pressed="false" aria-label="Mute sound effects track">M</button>
+                  <button type="button" data-act="solo" aria-pressed="false" aria-label="Solo sound effects track">S</button>
+                </span>
+              </div>
+              <div class="lane"><canvas></canvas></div>
+            </div>
+
+            <div class="playhead-area" id="scrub">
+              <div class="playhead" id="playhead"></div>
+            </div>
+          </div>
+          <figcaption>An interactive drawing of the editor, without sound. Drag across the lanes, mute a track, or switch ducking off.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============================== privacy -->
+    <section class="section" id="private">
+      <div class="wrap">
+        <div class="head">
+          <h2>The work stays on your machine.</h2>
+          <p>Engines, database and editor all run locally. The app talks to its own backend on <code>127.0.0.1</code>, and there is no VoiceCraft account, subscription or per-character credit.</p>
+        </div>
+
+        <div class="flow" data-inview>
+          <div class="flow-in">
+            <h3>Comes in from the internet</h3>
+            <ul>
+              <li><b>The setup download</b><span>Python, ffmpeg and the engines, fetched once.</span></li>
+              <li><b>Models you choose</b><span>Downloaded from their authors, only when you ask.</span></li>
+              <li><b>An update check</b><span>Asks GitHub at most once a day. You can switch it off.</span></li>
+            </ul>
+          </div>
+          <div class="flow-wires" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="flow-box">
+            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M8.8 12l2.3 2.3 4.2-4.5"/></svg>Stays on your computer</h3>
+            <ol class="pipe">
+              <li><b>Voice samples, scripts and recordings</b><span>What you record, say and type</span></li>
+              <li><b>Speech, music, effect and transcription engines</b><span>Running on your GPU or CPU</span></li>
+              <li><b>Library and projects</b><span>Every clip, edit and setting</span></li>
+              <li><b>Your finished audio</b><span>WAV, MP3, OGG or FLAC</span></li>
+            </ol>
+          </div>
+        </div>
+
+        <ul class="perks spot">
+          <li><h3>No meter running</h3><p>Redo a line twenty times. The only limit is how fast your machine is.</p></li>
+          <li><h3>No manual setup</h3><p>No Python to install, no terminal, no admin rights. The app sets up its own private runtime.</p></li>
+          <li><h3>GPU optional for speech</h3><p>NVIDIA CUDA and Apple Metal are used when present. On a CPU, speech still works, just more slowly. Live transcription runs on the CPU.</p></li>
+          <li><h3>Originals are kept</h3><p>Every edit and export writes a new file. Source clips are never overwritten.</p></li>
+          <li><h3>Licences up front</h3><p>Each model shows its licence tier and terms before you download it.</p></li>
+          <li><h3>Open source</h3><p>The app is MIT-licensed. Read the code, build it yourself or change it.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ============================== create -->
+    <section class="section section-alt" id="create">
+      <div class="wrap">
+        <div class="head">
+          <h2>Three kinds of audio from one page.</h2>
+          <p>Write what you want to hear, pick a model and generate. Each model says what it still needs before it can run.</p>
+        </div>
+
+        <div class="segmented" role="tablist" aria-label="Kind of audio">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button role="tab" type="button" id="tab-voice" aria-controls="panel-voice" aria-selected="true" data-kind="voice">Voice</button>
+          <button role="tab" type="button" id="tab-music" aria-controls="panel-music" aria-selected="false" tabindex="-1" data-kind="music">Music</button>
+          <button role="tab" type="button" id="tab-sfx" aria-controls="panel-sfx" aria-selected="false" tabindex="-1" data-kind="sfx">Sound FX</button>
+        </div>
+
+        <div class="panel is-active" role="tabpanel" id="panel-voice" aria-labelledby="tab-voice" data-kind="voice">
+          <div class="panel-text">
+            <h3>Clone a voice, then give it a script</h3>
+            <ul class="ticks">
+              <li>Clone from a short reference clip with Qwen3-TTS (<span class="nw">10–30 s</span>) or KittenTTS 2 (<span class="nw">5–30 s</span> with its transcript).</li>
+              <li>Or pick a preset: 115 voices in KittenTTS 2, 28 in Kokoro.</li>
+              <li>Test a voice before writing the whole script.</li>
+              <li>Shape delivery in KittenTTS 2 with tags such as <code>[joyful]</code> and <code>&lt;laugh&gt;</code>, a Stable or Expressive style, and a seed.</li>
+              <li>Queue several jobs. Their status survives a restart.</li>
+            </ul>
+          </div>
+          <button class="shot" type="button" data-zoom="./assets/screens/generate.webp">
+            <img src="./assets/screens/generate.webp" srcset="./assets/screens/generate-sm.webp 960w, ./assets/screens/generate.webp 1920w" sizes="(min-width: 1000px) 760px, 100vw" width="1920" height="1280" loading="lazy" alt="Generate page in Voice mode: a preset voice, the Kokoro model, a podcast script and four generated clips.">
+          </button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-music" aria-labelledby="tab-music" data-kind="music" hidden>
+          <div class="panel-text">
+            <h3>Describe a style, get a music bed</h3>
+            <ul class="ticks">
+              <li>Genre, instruments, mood and tempo in plain words.</li>
+              <li>Instrumental or with lyrics using ACE-Step 1.5; instrumental with Stable Audio 3.</li>
+              <li>Set the length, and if you like the seed, steps and guidance.</li>
+              <li>With Stable Audio 3, start from a clip: make a variation, extend it, or replace one part and keep the rest.</li>
+            </ul>
+          </div>
+          <button class="shot" type="button" data-zoom="./assets/screens/generate-music.webp">
+            <img src="./assets/screens/generate-music.webp" srcset="./assets/screens/generate-music-sm.webp 960w, ./assets/screens/generate-music.webp 1280w" sizes="(min-width: 1000px) 760px, 100vw" width="1280" height="860" loading="lazy" alt="Generate page in Music mode: a model card, a style field with suggestions, a length slider and a finished lo-fi intro.">
+          </button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-sfx" aria-labelledby="tab-sfx" data-kind="sfx" hidden>
+          <div class="panel-text">
+            <h3>Type the sound you need</h3>
+            <ul class="ticks">
+              <li>Effects and ambiences from a description, such as “rain on a window”.</li>
+              <li>Up to 30 seconds per clip.</li>
+              <li>Make one to four takes and keep the best.</li>
+              <li>Uses MOSS-SoundEffect v2, or Stable Audio 3 Small on a CPU or small GPU.</li>
+            </ul>
+          </div>
+          <button class="shot" type="button" data-zoom="./assets/screens/generate-soundfx.webp">
+            <img src="./assets/screens/generate-soundfx.webp" srcset="./assets/screens/generate-soundfx-sm.webp 960w, ./assets/screens/generate-soundfx.webp 1280w" sizes="(min-width: 1000px) 760px, 100vw" width="1280" height="860" loading="lazy" alt="Generate page in Sound FX mode: a description field, length and takes controls and a finished door sound.">
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== workflow -->
+    <section class="section" id="workflow">
+      <div class="wrap">
+        <div class="head">
+          <h2>From a voice sample to a finished episode.</h2>
+          <p>Four stops, in the order you would make a podcast.</p>
+        </div>
+
+        <div class="story">
+          <ol class="steps">
+            <li class="step is-on" data-step="0">
+              <span class="step-no">1</span>
+              <h3>Create a voice</h3>
+              <p>Profiles hold your cloned and preset voices. A cloned voice is processed once into a voice print, and every later generation reuses it.</p>
+              <img class="step-img" src="./assets/screens/profiles-sm.webp" width="960" height="640" loading="lazy" alt="Profiles page with three preset voices and one cloned voice.">
+            </li>
+            <li class="step" data-step="1">
+              <span class="step-no">2</span>
+              <h3>Write and generate</h3>
+              <p>Pick the voice, paste the script and choose the output format. Results collect beside your script, ready to play.</p>
+              <img class="step-img" src="./assets/screens/generate-sm.webp" width="960" height="640" loading="lazy" alt="Generate page with a script and a list of generated takes.">
+            </li>
+            <li class="step" data-step="2">
+              <span class="step-no">3</span>
+              <h3>Keep track in the library</h3>
+              <p>Search scripts, prompts and lyrics. Filter, group, favourite and export in bulk. Open any clip to see the settings that made it.</p>
+              <img class="step-img" src="./assets/screens/library-player-sm.webp" width="960" height="600" loading="lazy" alt="Library with clips grouped by date and the player open.">
+            </li>
+            <li class="step" data-step="3">
+              <span class="step-no">4</span>
+              <h3>Arrange and export</h3>
+              <p>Lay voice, music and effects on the timeline, add intro and outro, check loudness and export to a LUFS target.</p>
+              <img class="step-img" src="./assets/screens/editor-sm.webp" width="960" height="600" loading="lazy" alt="Multitrack editor with a media bin, voice and music tracks and an inspector.">
+            </li>
+          </ol>
+
+          <div class="stage">
+            <button class="stage-frame" type="button" data-zoom="./assets/screens/profiles.webp" aria-label="Enlarge the screenshot">
+              <img class="is-on" src="./assets/screens/profiles.webp" width="1920" height="1280" loading="lazy" alt="">
+              <img src="./assets/screens/generate.webp" width="1920" height="1280" loading="lazy" alt="">
+              <img src="./assets/screens/library-player.webp" width="1440" height="900" loading="lazy" alt="">
+              <img src="./assets/screens/editor.webp" width="1440" height="900" loading="lazy" alt="">
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== editor -->
+    <section class="section section-alt" id="editor">
+      <div class="wrap">
+        <div class="head">
+          <h2>A real timeline, not an export button.</h2>
+          <p>Finish the piece in the same app that generated it.</p>
+        </div>
+
+        <button class="shot shot-wide" type="button" data-zoom="./assets/screens/editor.webp">
+          <img src="./assets/screens/editor.webp" srcset="./assets/screens/editor-sm.webp 960w, ./assets/screens/editor.webp 1440w" sizes="(min-width: 1240px) 1180px, 100vw" width="1440" height="900" loading="lazy" alt="Editor showing the media bin, two tracks with clips and a marker, and the clip, track and master inspector.">
+        </button>
+
+        <dl class="facts">
+          <div><dt>Edit</dt><dd>Trim, split with the razor tool, fade, crossfade and snap. Ripple-delete a range or leave a gap. Markers, undo and redo.</dd></div>
+          <div><dt>Mix</dt><dd>Mute and solo tracks, and duck a music bed under a voice. Drop in imported audio next to what you generated.</dd></div>
+          <div><dt>Finish</dt><dd>Remove silence, read a loudness report and normalise the export to a LUFS target.</dd></div>
+        </dl>
+
+        <div class="fx">
+          <h3>26 effects, per clip, per track or on the master</h3>
+          <ul class="chips" data-inview>
+            <li>Gain</li><li>Auto level</li><li>Compressor</li><li>Limiter</li><li>Noise gate</li><li>High-pass</li><li>Low-pass</li><li>Bass shelf</li><li>Treble shelf</li><li>EQ band</li><li>Telephone / radio</li><li>Noise reduction</li><li>De-click</li><li>De-clip</li><li>Hum removal</li><li>Trim silence</li><li>Tempo</li><li>Pitch shift</li><li>Reverse</li><li>Echo</li><li>Reverb (room)</li><li>Chorus</li><li>Flanger</li><li>Phaser</li><li>Stereo widen</li><li>Mono downmix</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== transcribe -->
+    <section class="section" id="transcribe">
+      <div class="wrap">
+        <div class="head">
+          <h2>Speech in, text out.</h2>
+          <p>Record a note, a call or a meeting, open a file, or dictate into any application. The words are written on your computer, and the audio is not uploaded.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-text">
+            <h3>Five ways in, one transcript</h3>
+            <ul class="ticks">
+              <li><b>Microphone.</b> Dictate notes and scripts and watch the text appear.</li>
+              <li><b>Computer audio.</b> A call, a video or a stream that your computer is playing.</li>
+              <li><b>Both.</b> Meetings and interviews, with your side labelled <span class="nw">Me</span> and the computer’s side <span class="nw">Others</span>.</li>
+              <li><b>A file.</b> Any audio or video file, or a clip you made in VoiceCraft.</li>
+              <li><b>A hotkey.</b> Type into Word, a browser, a chat or an editor.</li>
+            </ul>
+          </div>
+
+          <figure class="scribe" data-inview>
+            <div aria-hidden="true">
+              <div class="scribe-bar">
+                <span class="rec"><i></i>Recording</span>
+                <output>0:26</output>
+                <span class="src">Computer audio + microphone</span>
+              </div>
+              <ol class="lines">
+                <li style="--i:0"><time>0:00</time><b class="others">Others</b><p>Shall we start with the release notes?</p></li>
+                <li style="--i:1"><time>0:07</time><b class="me">Me</b><p>Yes. First the installer, then the new transcription page.</p></li>
+                <li style="--i:2"><time>0:15</time><b class="others">Others</b><p>Can people dictate into their own editor too?</p></li>
+                <li style="--i:3" class="live"><time>0:21</time><b class="me">Me</b><p>Yes, with a hotkey, and nothing leaves the</p></li>
+              </ol>
+              <div class="scribe-foot">
+                <span>Copy</span><span>Export</span><span>Send to</span><span>Improve accuracy</span>
+              </div>
+            </div>
+            <figcaption>A drawing of the Transcribe page with made-up lines, not a screenshot. The grey line is still being spoken.</figcaption>
+          </figure>
+        </div>
+
+        <dl class="facts">
+          <div><dt>Live</dt><dd>Parakeet shows the text as you speak, in 25 European languages. It runs on the CPU, so it takes no VRAM and does not wait behind a voice or music job.</dd></div>
+          <div><dt>Afterwards</dt><dd>Whisper large-v3-turbo reads the saved audio again for the best accuracy and word timing, in about 99 languages. It uses an NVIDIA GPU when there is one.</dd></div>
+          <div><dt>Take it with you</dt><dd>Correct lines in place and search them. Copy, or export TXT, Markdown, SRT, VTT or JSON. Send the text to Generate as a script, the audio to the Editor, or 5–30 s of one speaker to a new voice.</dd></div>
+        </dl>
+
+        <div class="first-run">
+          <h3>Dictate into other applications</h3>
+          <ol class="four" data-inview>
+            <li>Turn it on in Settings and pick a hotkey</li>
+            <li>Put the cursor where the text should go</li>
+            <li>Hold the key and speak</li>
+            <li>Let go: the text is typed at your cursor</li>
+          </ol>
+          <p class="note">Dictation is off until you enable it. It never presses Enter, so nothing is sent in a chat or run in a terminal, and if you switch windows the text goes to the clipboard instead. Recording other people may require their consent. Recording and dictation were built for all three systems but tested on Windows only; under Wayland on Linux, dictation into other applications is not possible.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== themes -->
+    <section class="section section-alt" id="looks">
+      <div class="wrap">
+        <div class="head">
+          <h2>Ten colour schemes, five languages.</h2>
+          <p>Six dark and four light, including a high-contrast one. The interface speaks English, German, Spanish, French and Italian. Try the schemes here.</p>
+        </div>
+
+        <div class="looks">
+          <div class="looks-pick">
+            <div class="swatches" id="swatches" role="radiogroup" aria-label="Colour scheme preview"></div>
+          </div>
+          <div class="mock" id="mock" aria-hidden="true">
+            <div class="mock-side">
+              <div class="mock-brand"><i></i>VoiceCraft</div>
+              <span class="on">Generate</span><span>Profiles</span><span>Library</span><span>Editor</span><span>Models</span><span>Settings</span>
+            </div>
+            <div class="mock-main">
+              <div class="mock-top"><b>Generate</b><span class="mock-seg"><em>Voice</em><em>Music</em><em>Sound FX</em></span></div>
+              <div class="mock-body">
+                <div class="mock-well">Welcome back to the show. Today we are looking at how to make a podcast on your own computer.</div>
+                <div class="mock-card">
+                  <span class="mock-play"></span>
+                  <span class="mock-wave" data-c="voice"></span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-play"></span>
+                  <span class="mock-wave" data-c="music"></span>
+                </div>
+                <div class="mock-card">
+                  <span class="mock-play"></span>
+                  <span class="mock-wave" data-c="sfx"></span>
+                </div>
+                <div class="mock-cta">Generate</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <figure class="light-shot">
+          <button class="shot shot-wide" type="button" data-zoom="./assets/screens/editor-german-light.webp">
+            <img src="./assets/screens/editor-german-light.webp" srcset="./assets/screens/editor-german-light-sm.webp 960w, ./assets/screens/editor-german-light.webp 1280w" sizes="(min-width: 960px) 880px, 100vw" width="1280" height="860" loading="lazy" alt="The editor in the Paper Light scheme with a German interface.">
+          </button>
+          <figcaption>The editor in Paper Light, with the interface in German.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ============================== models -->
+    <section class="section" id="models">
+      <div class="wrap">
+        <div class="head">
+          <h2>Choose the models that fit your hardware.</h2>
+          <p>VoiceCraft ships no model weights. You download each one from its authors, and its licence is between you and them.</p>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Engine</th><th>Makes</th><th>Hardware</th><th>Download</th><th>Licence</th></tr></thead>
+            <tbody>
+              <tr data-c="voice"><th scope="row">Qwen3-TTS 0.6B / 1.7B</th><td>Speech and voice cloning</td><td>GPU optional; 0.6B fits a 6 GB card, 1.7B wants 8 GB</td><td>~2.2 / 5.4 GB</td><td><span class="lic open">Apache 2.0</span></td></tr>
+              <tr data-c="voice"><th scope="row">Kokoro 82M</th><td>Speech, 28 preset voices</td><td>Runs on a CPU</td><td>~0.4 GB</td><td><span class="lic open">Apache 2.0</span></td></tr>
+              <tr data-c="voice"><th scope="row">KittenTTS 2</th><td>Speech, cloning, 115 preset voices</td><td>GPU strongly advised</td><td>~1.1 GB + ~1 GB</td><td><span class="lic cond">Stellon Labs Community</span></td></tr>
+              <tr data-c="music"><th scope="row">ACE-Step 1.5</th><td>Music, instrumental or with lyrics</td><td>NVIDIA, about 6 GB or more</td><td>from ~5 GB to ~21 GB</td><td><span class="lic open">MIT</span></td></tr>
+              <tr data-c="sfx"><th scope="row">MOSS-SoundEffect v2</th><td>Sound effects and ambiences</td><td>NVIDIA; minutes per clip on small cards</td><td>~12.1 GB</td><td><span class="lic open">Apache 2.0</span></td></tr>
+              <tr data-c="music"><th scope="row">Stable Audio 3 Small</th><td>Music up to 2 min, or effects</td><td>CPU or small GPU</td><td>~2.3 GB + ~1.2 GB</td><td><span class="lic cond">Stability AI Community</span></td></tr>
+              <tr data-c="music"><th scope="row">Stable Audio 3 Medium</th><td>Music up to 6 min 20 s</td><td>NVIDIA RTX 30 series or newer</td><td>~8 GB + ~1.2 GB</td><td><span class="lic cond">Stability AI Community</span></td></tr>
+              <tr data-c="text"><th scope="row">Whisper large-v3-turbo</th><td>Transcribing files, and improving a recording; about 99 languages</td><td>NVIDIA GPU, about 1.2 GB of VRAM; much slower on a CPU</td><td>~1.6 GB</td><td><span class="lic open">MIT</span></td></tr>
+              <tr data-c="text"><th scope="row">Parakeet TDT 0.6B v3</th><td>Live text and hotkey dictation; 25 European languages</td><td>Runs on a CPU</td><td>~0.7 GB</td><td><span class="lic cond">CC BY 4.0</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="note">Sizes are approximate. Stable Audio 3 is gated on Hugging Face: accept its terms there and paste a read token into the app once. Community licences limit commercial use, so read them before you publish for money. Parakeet is by NVIDIA under CC BY 4.0, which requires credit.</p>
+      </div>
+    </section>
+
+    <!-- ============================== download -->
+    <section class="section section-alt" id="download">
+      <div class="wrap">
+        <div class="head">
+          <h2>Download VoiceCraft.</h2>
+          <p>Get the newest release from GitHub and pick the file for your system.</p>
+        </div>
+
+        <div class="downloads spot">
+          <article data-os="win">
+            <h3>Windows</h3>
+            <p>Windows 10 (1803 or later) and 11, 64-bit.</p>
+            <p class="files"><code>…_x64-setup.exe</code> installer<br><code>…_x64-portable.exe</code> single file, no install</p>
+            <p class="small">The app is unsigned. On the SmartScreen warning, click More info, then Run anyway.</p>
+            <a class="btn btn-ghost" href="https://github.com/schuettla/VoiceCraft/releases/latest" rel="noopener">Get the Windows file</a>
+          </article>
+          <article data-os="mac">
+            <h3>macOS</h3>
+            <p>Apple Silicon, macOS 11 or later. Intel Macs are not supported.</p>
+            <p class="files"><code>…_aarch64.dmg</code></p>
+            <p class="small">Not notarised: allow it under System Settings, Privacy &amp; Security. Music and sound effects are not supported on macOS yet, and recording is untested there.</p>
+            <a class="btn btn-ghost" href="https://github.com/schuettla/VoiceCraft/releases/latest" rel="noopener">Get the Mac file</a>
+          </article>
+          <article data-os="linux">
+            <h3>Linux</h3>
+            <p>Modern x86_64 desktop.</p>
+            <p class="files"><code>…_amd64.AppImage</code></p>
+            <p class="small">Make it executable and run it. Ubuntu 22.04 and later may need <code>libfuse2</code>. Recording is untested here.</p>
+            <a class="btn btn-ghost" href="https://github.com/schuettla/VoiceCraft/releases/latest" rel="noopener">Get the Linux file</a>
+          </article>
+        </div>
+
+        <div class="first-run">
+          <h3>What happens on first launch</h3>
+          <ol data-inview>
+            <li>Detects your GPU</li>
+            <li>Fetches a private Python and ffmpeg</li>
+            <li>Installs PyTorch and the speech engines</li>
+            <li>Downloads the Kokoro voice model</li>
+            <li>Opens the studio</li>
+          </ol>
+          <p class="note">The runtime takes a few GB of disk, plus whichever models you add. Music, sound-effect and transcription engines are installed later from the Models page.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== faq -->
+    <section class="section" id="faq">
+      <div class="wrap wrap-narrow">
+        <div class="head"><h2>Questions</h2></div>
+        <details>
+          <summary>Is anything I record, say or type uploaded?</summary>
+          <p>No. Voice samples, scripts, prompts, recordings, transcripts and generated audio stay on your computer. The network is used for the setup download, the models you download and a daily update check that you can turn off.</p>
+        </details>
+        <details>
+          <summary>Do I need a graphics card?</summary>
+          <p>Not for speech: it runs on a CPU, slowly with the larger models, and Kokoro is quick. Live transcription runs on the CPU too; Whisper uses an NVIDIA GPU when there is one and is much slower without. ACE-Step and MOSS-SoundEffect need an NVIDIA GPU. Stable Audio 3 Small runs without one.</p>
+        </details>
+        <details>
+          <summary>Can I record a call or a meeting?</summary>
+          <p>Yes. Computer audio records whatever your computer plays, and Both adds your microphone, so lines are labelled Me and Others. It does not tell apart several people within one side. Recording other people may require their consent, so check before you start.</p>
+        </details>
+        <details>
+          <summary>Can it type what I say into other programs?</summary>
+          <p>Yes, once you turn dictation on in Settings. Hold the hotkey, speak and let go, and the text is typed where your cursor is. It never presses Enter. It was tested on Windows; under Wayland on Linux, programs cannot grab keys or type into others, so it is not available there.</p>
+        </details>
+        <details>
+          <summary>Can I use what I make commercially?</summary>
+          <p>It depends on the model. Apache 2.0 and MIT models are permissive. The Stellon Labs and Stability AI community licences set conditions, including revenue limits. VoiceCraft shows each licence before you download.</p>
+        </details>
+        <details>
+          <summary>Whose voice may I clone?</summary>
+          <p>Use your own, or one you have clear permission to use. You are responsible for what you generate.</p>
+        </details>
+        <details>
+          <summary>Which languages can it speak?</summary>
+          <p>That is set by the speech model, separately from the five interface languages. Kokoro lists 8, Qwen3-TTS 10 and KittenTTS 2 lists 20 for its built-in voices. Quality varies by language, so test a line first.</p>
+        </details>
+        <details>
+          <summary>Which languages can it transcribe?</summary>
+          <p>Live text uses Parakeet, which covers 25 European languages and picks the language itself. Whisper handles about 99 languages once you stop recording, or for a file.</p>
+        </details>
+        <details>
+          <summary>How do I update?</summary>
+          <p>The app tells you when a newer release exists. Download it and install over the old one. Your voices, library and models are kept.</p>
+        </details>
+      </div>
+    </section>
+
+    <section class="closer">
+      <div class="wrap">
+        <div class="closer-wave" id="closerWave" aria-hidden="true"></div>
+        <h2>Make your next episode at your own desk.</h2>
+        <div class="cta-row">
+          <a class="btn btn-primary btn-lg" data-download href="https://github.com/schuettla/VoiceCraft/releases/latest" rel="noopener">Download VoiceCraft</a>
+          <a class="btn btn-ghost btn-lg" href="https://github.com/schuettla/VoiceCraft" rel="noopener">View the source</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <a class="brand" href="#top"><svg width="24" height="24" aria-hidden="true"><use href="#mark"/></svg><span>VoiceCraft</span></a>
+      <p>MIT-licensed. Model weights are not part of the project and keep their own licences.</p>
+      <p>
+        <a href="https://huggingface.co/KittenML/kitten-tts-2/blob/main/LICENSE.md" rel="noopener">Powered by KittenML</a>
+        <a href="https://stability.ai/license" rel="noopener">Powered by Stability AI</a>
+        <a href="https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx" rel="noopener">Parakeet by NVIDIA, CC BY 4.0</a>
+        <a href="https://github.com/schuettla/VoiceCraft" rel="noopener">GitHub</a>
+      </p>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Screenshot">
+    <button type="button" class="btn btn-ghost btn-sm" data-close>Close</button>
+  </dialog>
+</body>
+</html>

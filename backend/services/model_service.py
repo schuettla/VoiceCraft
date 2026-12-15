@@ -215,6 +215,8 @@ def spec_downloaded(spec: ModelSpec) -> bool:
     """
     if not is_downloaded(spec.repo_id):
         return False
+    if spec.revision and not (_repo_dir(spec.repo_id) / "snapshots" / spec.revision).is_dir():
+        return False  # some other commit is cached, not the one the app can load
     if spec.allow_patterns:
         # Every pattern must have caught at least one file: `lm/x*` landing but
         # `speaker/*` missing is a broken download, not a finished one.
@@ -285,6 +287,10 @@ def _spec_total(spec: ModelSpec, directory: Path | None = None) -> int:
 def _engine_available(engine: str) -> bool:
     from backends import get_backend  # noqa: PLC0415 - avoids an import cycle
 
+    if engine == catalog.ENHANCER_ENGINE:
+        from services import enhance_service  # noqa: PLC0415
+
+        return enhance_service.available()
     try:
         return get_backend(engine).available()
     except Exception:  # noqa: BLE001 - an unknown engine is simply unavailable
@@ -460,6 +466,7 @@ def _run_download(spec: ModelSpec, job: DownloadJob) -> None:
             repo_id=spec.repo_id,
             cache_dir=str(directory),
             allow_patterns=list(spec.allow_patterns) or None,
+            revision=spec.revision or None,
             max_workers=4,
             token=token,
         )
@@ -665,6 +672,8 @@ def _forget_staged(engine: str) -> None:
     """
     from backends import get_backend  # noqa: PLC0415 - avoids an import cycle
 
+    if engine == catalog.ENHANCER_ENGINE:
+        return  # nothing staged: it reads its weights straight from the cache
     try:
         clear = getattr(get_backend(engine), "clear_staged", None)
         if clear is not None:
@@ -682,6 +691,8 @@ def _unload_engine(engine: str) -> None:
     """
     from services import generation_service  # noqa: PLC0415 - avoids an import cycle
 
+    if engine == catalog.ENHANCER_ENGINE:
+        return  # it never stays loaded
     generation_service.run_on_worker(_unload_now, engine)
 
 

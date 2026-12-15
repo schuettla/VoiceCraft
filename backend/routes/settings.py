@@ -12,6 +12,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
@@ -29,6 +30,7 @@ from models import (
     SettingsOut,
     ToolInfo,
 )
+from services import live_service
 from utils import audio
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -43,15 +45,16 @@ _DIRECTORIES = (
     ("edits", "Finished episodes", config.EDITS_DIR),
     ("tmp", "Temporary files", config.TMP_DIR),
     ("peaks", "Waveform cache", config.PEAKS_DIR),
+    ("recordings", "Recordings and transcripts", config.RECORDINGS_DIR),
 )
 
 
 def _measure(directory: Path) -> tuple[int, int]:
-    """(file count, total bytes) — the directories are flat and small."""
+    """(file count, total bytes) — small trees: only recordings/ has subfolders."""
     files = 0
     total = 0
     try:
-        for entry in directory.iterdir():
+        for entry in directory.rglob("*"):
             if entry.is_file():
                 files += 1
                 total += entry.stat().st_size
@@ -174,7 +177,10 @@ def get_settings() -> SettingsOut:
 @router.put("/preferences", response_model=SettingsOut)
 def set_preferences(preferences: Preferences) -> SettingsOut:
     """Defaults the Profiles / Generate / Edit pages start from."""
+    was_on = bool(config.preference("dictation_enabled", False))
     config.save_settings({"preferences": preferences.model_dump()})
+    if preferences.dictation_enabled and not was_on:
+        threading.Thread(target=live_service.warm, name="parakeet-warm", daemon=True).start()
     return get_settings()
 
 

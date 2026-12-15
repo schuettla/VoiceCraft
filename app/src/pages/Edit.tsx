@@ -31,7 +31,7 @@ import { cn } from "@/lib/utils";
 const NARROW = 1020;
 const DRAWER = "absolute inset-y-0 z-40 shadow-2xl shadow-black/70";
 
-export function EditPage() {
+export function EditPage({ onOpenTranscript }: { onOpenTranscript: (id: string) => void }) {
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
@@ -171,7 +171,7 @@ export function EditPage() {
               <div ref={setWorkspace} className="relative flex min-h-0 flex-1">
                 {mediaOpen && (
                   <div className={cn("w-64 shrink-0", narrow && DRAWER, narrow && "left-0")}>
-                    <MediaBin />
+                    <MediaBin onOpenTranscript={onOpenTranscript} />
                   </div>
                 )}
                 <div className="flex min-w-0 flex-1 flex-col">

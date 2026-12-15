@@ -22,6 +22,12 @@ import type { Resources,
   RenderJob,
   Settings,
   SilenceRegion,
+  Snippet,
+  Transcript,
+  TranscriptFormat,
+  TranscriptionEngine,
+  TranscriptSegment,
+  TranscriptSummary,
 } from "./types";
 import { t } from "@/i18n";
 
@@ -132,6 +138,8 @@ export const api = {
     output_format?: AudioFormat;
     /** A checkpoint of the voice's engine. Omitted: the engine's active model. */
     model_id?: string;
+    /** Add the missing high frequencies afterwards (48 kHz output). */
+    enhance?: boolean;
     /** KittenTTS 2 only; other engines ignore them. */
     preset?: KittenStyle;
     seed?: number;
@@ -264,6 +272,82 @@ export const api = {
   getRenderJob: (jobId: string) => request<RenderJob>(`/api/edit/render/${jobId}`),
   cancelRender: (jobId: string) =>
     request<void>(`/api/edit/render/${jobId}/cancel`, { method: "POST" }),
+
+  // Transcripts ---------------------------------------------------------
+
+  /** Whisper transcribes files; Parakeet shows the text of a recording as it happens. */
+  transcriptionEngine: (name: "whisper" | "parakeet" = "whisper") =>
+    request<TranscriptionEngine>(`/api/transcripts/engine?name=${name}`),
+  /** Follow a recording the shell is writing. Safe to repeat. */
+  followRecording: (recording_id: string, title: string) =>
+    request<TranscriptSummary>("/api/transcripts/live", json({ recording_id, title })),
+  /** Hotkey dictation, driven by the shell's indicator window (src-tauri/src/dictation.rs). */
+  dictationStart: (recording_id: string) =>
+    request<void>("/api/dictation/start", json({ recording_id })),
+  dictationFinish: (recording_id: string) =>
+    request<{ text: string; complete: boolean }>("/api/dictation/finish", json({ recording_id })),
+  dictationCancel: (recording_id: string) =>
+    request<void>("/api/dictation/cancel", json({ recording_id })),
+  /** The recording has ended, or was cut off: finish its transcript. */
+  finishRecording: (id: string) =>
+    request<TranscriptSummary>(`/api/transcripts/${id}/stop`, { method: "POST" }),
+  listTranscripts: (query = "") =>
+    request<TranscriptSummary[]>(`/api/transcripts${query ? `?q=${encodeURIComponent(query)}` : ""}`),
+  /** Transcribe an uploaded file, or a clip the app already has. */
+  createTranscript: (source: { file: File } | { generation_id: string } | { asset_id: string }) => {
+    const form = new FormData();
+    for (const [key, value] of Object.entries(source)) form.append(key, value);
+    return request<Transcript>("/api/transcripts", { method: "POST", body: form });
+  },
+  /** `after`: only the lines added since that line id. */
+  getTranscript: (id: string, after = 0) =>
+    request<Transcript>(`/api/transcripts/${id}${after ? `?after=${after}` : ""}`),
+  renameTranscript: (id: string, title: string) =>
+    request<Transcript>(`/api/transcripts/${id}`, { ...json({ title }), method: "PATCH" }),
+  deleteTranscript: (id: string) =>
+    request<void>(`/api/transcripts/${id}`, { method: "DELETE" }),
+  editTranscriptLine: (id: string, segmentId: number, text: string) =>
+    request<TranscriptSegment>(`/api/transcripts/${id}/segments/${segmentId}`, {
+      ...json({ text }),
+      method: "PATCH",
+    }),
+  replaceInTranscript: (id: string, body: { find: string; replace: string; match_case: boolean }) =>
+    request<{ replaced: number; transcript: Transcript }>(`/api/transcripts/${id}/replace`, json(body)),
+  cancelTranscript: (id: string) =>
+    request<Transcript>(`/api/transcripts/${id}/cancel`, { method: "POST" }),
+  retranscribe: (id: string) =>
+    request<Transcript>(`/api/transcripts/${id}/retranscribe`, { method: "POST" }),
+  /** The recording becomes a clip in the Editor's media bin. */
+  transcriptToAsset: (id: string) =>
+    request<Asset>(`/api/transcripts/${id}/to-asset`, { method: "POST" }),
+  /** One speaker's stretch of the audio, as a file a voice can be made from. */
+  async transcriptVoiceSample(
+    id: string,
+    range: { channel: "me" | "others" | null; start: number; end: number },
+  ): Promise<Blob> {
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}/api/transcripts/${id}/voice-sample`, json(range));
+    } catch {
+      throw new ApiError(t("api.unreachable"), 0);
+    }
+    if (!response.ok) throw new ApiError(await readError(response), response.status);
+    return response.blob();
+  },
+  /** Read a short clip's text in the background; poll `snippet` with the id. */
+  startSnippet: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return request<Snippet>("/api/transcripts/snippets", { method: "POST", body: form });
+  },
+  snippet: (id: string) => request<Snippet>(`/api/transcripts/snippets/${id}`),
+  /** Write the export beside the recording and answer with where it is. `speakers`
+   * names the two sides of a meeting, in the user's language. */
+  exportTranscript: (id: string, format: TranscriptFormat, speakers: { me: string; others: string }) =>
+    request<{ path: string }>(
+      `/api/transcripts/${id}/export?${new URLSearchParams({ format, ...speakers })}`,
+      { method: "POST" },
+    ),
 
   settings: () => request<Settings>("/api/settings"),
   resources: () => request<Resources>("/api/settings/resources"),

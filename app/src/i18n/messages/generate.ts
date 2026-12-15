@@ -216,4 +216,32 @@ export default defineMessages({
   "speechDetail.languages_one": { en: "{count} language", de: "{count} Sprache", es: "{count} idioma", fr: "{count} langue", it: "{count} lingua" },
   "speechDetail.languages_other": { en: "{count} languages", de: "{count} Sprachen", es: "{count} idiomas", fr: "{count} langues", it: "{count} lingue" },
   "speechDetail.gpu": { en: "GPU recommended", de: "GPU empfohlen", es: "GPU recomendada", fr: "GPU recommandé", it: "GPU consigliata" },
+  "generate.enhance": {
+    en: "Enhance audio",
+    de: "Audio verbessern",
+    es: "Mejorar el audio",
+    fr: "Améliorer l'audio",
+    it: "Migliora l'audio",
+  },
+  "generate.enhance.hint": {
+    en: "Adds the missing high frequencies and saves at 48 kHz.",
+    de: "Ergänzt die fehlenden hohen Frequenzen und speichert mit 48 kHz.",
+    es: "Añade las frecuencias agudas que faltan y guarda a 48 kHz.",
+    fr: "Ajoute les hautes fréquences manquantes et enregistre en 48 kHz.",
+    it: "Aggiunge le alte frequenze mancanti e salva a 48 kHz.",
+  },
+  "generate.enhance.missing": {
+    en: "Needs the speech enhancer, a small download on the Models page.",
+    de: "Benötigt den Sprachverbesserer, einen kleinen Download auf der Seite „Modelle“.",
+    es: "Requiere el mejorador de voz, una descarga pequeña en la página Modelos.",
+    fr: "Nécessite l'amélioration vocale, un petit téléchargement sur la page Modèles.",
+    it: "Richiede il miglioratore vocale, un piccolo download nella pagina Modelli.",
+  },
+  "generate.enhance.get": {
+    en: "Open Models",
+    de: "Modelle öffnen",
+    es: "Abrir Modelos",
+    fr: "Ouvrir Modèles",
+    it: "Apri Modelli",
+  },
 });

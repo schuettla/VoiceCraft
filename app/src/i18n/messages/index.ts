@@ -1,5 +1,6 @@
 import audio from "./audio";
 import components from "./components";
+import dictation from "./dictation";
 import editor from "./editor";
 import generate from "./generate";
 import library from "./library";
@@ -9,6 +10,7 @@ import settings from "./settings";
 import ui from "./ui";
 import shell from "./shell";
 import studio from "./studio";
+import transcribe from "./transcribe";
 
 /** Every message, merged. Add a new area's file here. */
 export const messages = {
@@ -23,6 +25,8 @@ export const messages = {
   ...editor,
   ...ui,
   ...studio,
+  ...transcribe,
+  ...dictation,
 } as const;
 
 type Keys = keyof typeof messages;

@@ -1,44 +1,93 @@
 # VoiceCraft
 
-Local-first voice cloning, music and sound effects, plus podcast assembly.
-Clone a voice, generate speech from a script, make a music bed or a sound
-effect from a text description, then arrange it all on a multitrack timeline
-and export. Everything runs on your own machine. The only network traffic is
-the setup download and the models you choose to download.
+**Your audio studio, on your own computer.**
 
-```
-app/         React + TypeScript + Tailwind (Vite): Profiles, Generate, Library, Editor, Models, Settings
-src-tauri/   Tauri (Rust) desktop shell, launches the backend as a child process
-backend/     FastAPI + SQLite + ffmpeg  (see backend/README.md)
-```
+Clone a voice, turn a script into speech, make music and sound effects from a
+few words, and mix it all on a multitrack timeline. Going the other way, it
+turns recordings, calls and your own dictation into text. VoiceCraft is free,
+open source, and runs on your machine: your voice samples, scripts, recordings
+and audio are not sent to a cloud.
 
-## Features
+**[Download the latest version](https://github.com/schuettla/VoiceCraft/releases/latest)**
+for Windows, Linux and Apple Silicon Macs.
 
-- **Voice cloning and text to speech** with Qwen3-TTS and KittenTTS 2, plus
-  Kokoro's preset voices for fast drafts on a CPU.
-- **Music** from a style description, instrumental or with lyrics (ACE-Step 1.5,
-  Stable Audio 3).
-- **Sound effects and ambiences** from a text description (MOSS-SoundEffect v2,
-  Stable Audio 3 Small).
-- **Start from an existing clip**: make a variation of it, extend it, or
-  regenerate one part and keep the rest.
-- **Library** with search, filters, grouping, favourites and bulk export.
-- **Multitrack editor** with fades, crossfades, ducking, effects, silence
-  removal, loudness analysis and export.
-- **Models page** to download, choose and remove model weights, with each
-  model's licence shown before you download it.
-- Output as **WAV, MP3, OGG or FLAC**.
+![VoiceCraft: a podcast script on the left, the generated takes on the right](public/screenshots/generate.png)
 
-## Screenshots
+## Why VoiceCraft
 
-![Generate: write a script and speak it in one of your voices](public/screenshots/generate.png)
+- **Private by design.** Speech, music and effects are generated locally, and
+  speech is transcribed locally. The network is used for the setup download, the
+  models you choose to download and an update check that you can turn off.
+- **No meter running.** No VoiceCraft account, subscription or per-character
+  credits. Redo a line as often as you like.
+- **One app from idea to finished file.** Voices, music, sound effects,
+  transcription, a library and an editor, without moving files between tools.
+- **No manual setup.** No Python to install, no terminal, no admin rights. The
+  app sets up its own private runtime.
+- **Works with the hardware you have.** Speech runs without a graphics card
+  (more slowly); NVIDIA and Apple Silicon GPUs are used when present.
+- **Your originals are safe.** Every edit and export writes a new file.
+- **Clear licences.** Each model's licence is shown before you download it.
 
-| | |
+## Give your script a voice
+
+Clone a voice from a short reference clip with **Qwen3-TTS** or **KittenTTS 2**,
+or pick one of the preset voices (115 in KittenTTS 2, 28 in Kokoro). Test a
+voice before you write the whole script, then queue as many takes as you need.
+
+![Profiles: preset voices and a cloned voice, each with a Test voice button](public/screenshots/profiles.png)
+
+## Make the music and the sound effects too
+
+| ![Music mode: describe a style and set the length](public/screenshots/generate-music.png) | ![Sound FX mode: describe a sound and choose the number of takes](public/screenshots/generate-soundfx.png) |
 |---|---|
-| ![Profiles](public/screenshots/profiles.png) | ![Library](public/screenshots/library.png) |
-| **Profiles**: clone a voice or pick a preset | **Library**: search, filter and export everything you made |
+| **Music** from a style description, instrumental or with lyrics | **Sound effects and ambiences** of up to 30 s, with 1–4 takes |
 
-![Settings](public/screenshots/settings.png)
+With Stable Audio 3 you can also start from an existing clip: make a variation,
+extend it, or replace one part and keep the rest. Music and sound effects are
+not supported on macOS yet, and some models need an NVIDIA GPU
+([details](#music-and-sound-effects)).
+
+## Finish it on a real timeline
+
+Trim, split, fade and crossfade. Duck the music under the voice. Add effects per
+clip, per track or on the master, remove silence, check the loudness and export
+to a LUFS target as **WAV, MP3, OGG or FLAC**.
+
+![Editor: media bin, voice and music tracks, and the clip inspector](public/screenshots/editor.png)
+
+## Turn speech into text
+
+The **Transcribe** page records and transcribes on this computer:
+
+- **Microphone**: dictate notes and scripts, with the text appearing as you speak.
+- **Computer audio**: a call, a video or a stream that your computer is playing.
+- **Both**: meetings and interviews, with your side labelled **Me** and the
+  computer's side **Others**.
+- **A file**: any audio or video file, or a clip you already made in VoiceCraft.
+- **A hotkey in any other application**: hold it, speak, let go, and the text is
+  typed where your cursor is. See [Dictate into other applications](#dictate-into-other-applications).
+
+Correct lines in place, search, play from any line, then copy the text or export
+it as TXT, Markdown, SRT, VTT or JSON. Send it on as a script to Generate, send
+the audio to the Editor, or cut 5–30 s of one speaker into a new voice profile.
+Details are under [Transcribe](#transcribe).
+
+## Find everything again
+
+Every generation and export lands in one library. Search scripts, prompts and
+lyrics, filter and group, mark favourites and export in bulk.
+
+![Library: voice, music and sound effect clips grouped by date](public/screenshots/library.png)
+
+## Make it yours
+
+Ten colour schemes (six dark, four light, including high contrast) and an
+interface in English, German, Spanish, French and Italian.
+
+| ![Settings: language choice and the ten colour schemes](public/screenshots/settings.png) | ![The editor in the Paper Light scheme with a German interface](public/screenshots/editor-german-light.png) |
+|---|---|
+| Choose a language and a colour scheme | The editor in Paper Light, in German |
 
 ## Download
 
@@ -93,9 +142,9 @@ Re-run setup**), for example after changing your GPU. If a new version of the
 app needs a newer runtime, the setup screen offers to rebuild it. Your voices,
 library and downloaded models are not touched.
 
-Music and sound-effect engines are not part of first-run setup. You install each
-one from the **Models** page when you want it (see "Music and sound effects"
-below).
+Music, sound-effect and transcription engines are not part of first-run setup.
+You install each one from the **Models** page when you want it (see "Music and
+sound effects" and "Transcribe" below).
 
 ## Making an episode
 
@@ -200,6 +249,125 @@ The app data folder is `%LOCALAPPDATA%\VoiceCraft` on Windows,
 `~/Library/Application Support/VoiceCraft` on macOS, and
 `~/.local/share/VoiceCraft` (or `$XDG_DATA_HOME`) on Linux.
 
+## Transcribe
+
+The **Transcribe** page turns speech into text, next to Generate and Profiles.
+Everything runs locally: audio is captured by the desktop app, written to disk
+and read by the backend, and nothing is uploaded.
+
+To start, open **Models → Transcription**, click **Install engine**, then
+**Download** the models you want. Whisper handles files and "Improve accuracy";
+Parakeet shows live text while you record and powers hotkey dictation. You can
+record without Parakeet and have Whisper transcribe afterwards.
+
+| Source | Use it for | Text appears |
+|---|---|---|
+| **Microphone** | dictating notes and scripts | live |
+| **Computer audio** | calls, videos and streams playing on this computer | live |
+| **Both** | meetings and interviews, labelled **Me** and **Others** | live |
+| **A file** (audio or video) or an existing clip | recordings you already have | with a progress bar |
+| **Hotkey** | writing into Word, a browser, a chat, an editor | typed at your cursor when you let go |
+
+**Recording.** Choose **Record…**, pick the source and a device, and check the
+level meter before you start. A red indicator with the elapsed time stays in the
+status bar on every page. You can pause, resume and stop; finished sentences
+appear as fixed lines, and the sentence being spoken appears greyed and may still
+change. One recording runs at a time. Closing the app asks first, and a recording
+that was cut off (a crash, say) can be recovered on the next start. Speech is cut
+into sentences by a voice-activity detector, so silence and music alone give "no
+speech found".
+
+**Meetings.** *Both* records your microphone and the computer's audio as two
+channels, which is how it labels lines **Me** and **Others** without needing to
+tell voices apart. It does not separate several people within one channel. Wear
+headphones, or the microphone also picks up the other side from your speakers
+and lines show up twice. Recording other people may require their consent, and
+computer audio includes everything the output device plays, notifications
+included.
+
+**After a recording or file.**
+
+- Click a line to play from there; the text follows along.
+- Edit any line in place, rename the transcript, find and replace.
+- **Improve accuracy** runs Whisper over the saved audio (once per channel for a
+  meeting). The old lines stay until the new ones are complete, and it warns first
+  if you have edited lines, because the new run replaces them.
+- **Copy** as plain text or with timestamps, or **Export** as TXT, Markdown, SRT,
+  VTT or JSON. Speaker labels are named in the export.
+- **Send to** another page: the text as a **script in Generate**, the audio to the
+  **Editor's media bin**, or **Pick lines…** to choose lines and then **Use as
+  script** or **Make a voice**. A voice needs 5–30 s of one speaker; the Profiles
+  form opens with the sample and its transcript already filled in, and creating
+  the profile is your step.
+- The **Library** and the **Editor's media bin** have a **Transcribe** action for
+  any clip, and Profiles has **Fill in from the sample** to write a cloning
+  sample's transcript for you (KittenTTS 2 needs one).
+- Transcribed audio is kept by default, so playback and "Transcribe again" keep
+  working. A setting discards it after transcription.
+- Deleting a transcript removes its text and its audio, after a confirmation.
+
+**Languages.** Parakeet covers 25 European languages and picks the language
+itself; for any other, turn live text off and let Whisper transcribe after you
+stop. Whisper knows about 99 languages. The interface language is separate.
+
+**Hardware.** Parakeet runs on the CPU (about 1 GB of memory while a recording
+runs), so it takes no VRAM and does not wait behind a speech or music job. Whisper
+uses an NVIDIA GPU when there is one (about 1.2 GB of VRAM) and a CPU otherwise,
+which is many times slower; it runs through the same one-job-at-a-time queue as
+generation, so a long file holds the queue. On macOS Whisper runs on the CPU.
+
+**Platforms.** Recording and dictation are built for Windows, macOS and Linux, but
+Windows is the one they were tested on. The macOS and Linux versions compile but
+have not been run on those systems yet, so treat them as untested.
+
+- macOS asks for microphone permission, computer audio needs macOS 14.6 or newer,
+  and dictation into other applications needs Accessibility permission.
+- On Linux, computer audio comes through PulseAudio or PipeWire. Dictation works
+  under X11; Wayland doesn't let programs grab keys or type into others, so it is
+  not available there.
+- On Windows, if the microphone level stays at zero, check that "Let desktop apps
+  access your microphone" is on in the privacy settings.
+
+### Dictate into other applications
+
+Dictation is **off until you turn it on** under **Settings → Dictation**, because
+it adds a global hotkey and a tray icon, and keeps the Parakeet model (about 1 GB)
+in memory. It needs the transcription engine and Parakeet from the Models page.
+
+1. Enable it and confirm the hotkey (default `Ctrl+Shift+Space`; modifier keys
+   plus one other key, and avoid `Ctrl+Alt`, which is AltGr on many keyboards).
+2. In any application, put the cursor where the text should go.
+3. Hold the hotkey and speak. A small indicator with a level meter floats on
+   screen and never takes the keyboard focus.
+4. Let go. The indicator shows "Transcribing…", then the text is typed at your
+   cursor.
+
+- **Hold or press twice.** *Hold to talk* is the default (stops after 2 minutes).
+  *Press to start, press to stop* suits longer dictation, up to 10 minutes, and
+  `Esc` cancels it. While holding there is no cancel, since `Esc` with `Ctrl+Shift`
+  held would open the Task Manager.
+- **Type or paste.** Typing leaves your clipboard alone. Some apps autocorrect or
+  auto-complete typed text, and there pasting is better; the clipboard text is put
+  back afterwards, but an image or files on it are lost. Very long text can take a
+  few seconds to show in the target application when typed.
+- **Enter is never pressed.** Line breaks become spaces, so nothing is sent in a
+  chat or run in a terminal.
+- **If you switched windows** while it was transcribing, or the target runs as
+  administrator, nothing is typed: the text goes to the clipboard and the
+  indicator says so. **Copy last dictation** in the tray menu recovers text that
+  ended up nowhere; it is held in memory only.
+- **Nothing is kept:** the audio is deleted after typing and the text is not
+  saved, unless you turn on **Keep dictations in Transcribe**.
+- **VoiceCraft has to be running.** While dictation is on, closing the window
+  leaves the app in the tray (Open, Pause dictation, Copy last dictation, Quit).
+  **Start when I log in** is a separate setting, off by default, and starts the
+  app in the tray without a window. A second launch opens the running app instead
+  of starting another.
+
+On Windows it has been tried against a Tk text box, a native Win32 text box and
+a browser-engine text area. It has not yet been tried in Word, VS Code or a
+terminal, so if one of those mishandles typed text, try paste mode.
+
 ## Models
 
 The **Models** page is where weights are downloaded, removed and chosen:
@@ -221,6 +389,8 @@ The **Models** page is where weights are downloaded, removed and chosen:
 | Stable Audio 3 Small (music) | lite music, CPU or small GPU, up to 2 min, instrumental, gated | ~2.3 GB + ~1.2 GB text encoder | Stability AI Community License |
 | Stable Audio 3 Medium (music) | larger music model, up to 6 min 20 s, instrumental, gated; RTX 30 series or newer | ~8 GB + ~1.2 GB text encoder | Stability AI Community License |
 | Stable Audio 3 Small (sound effects) | lite sound effects, CPU or small GPU, gated | ~2.3 GB + ~1.2 GB text encoder | Stability AI Community License |
+| Whisper large-v3-turbo | transcription of files and "Improve accuracy", about 99 languages; NVIDIA GPU or CPU | ~1.6 GB | MIT |
+| Parakeet TDT 0.6B v3 (int8) | live text and hotkey dictation, 25 European languages; CPU | ~0.7 GB | CC BY 4.0 |
 
 Sizes are approximate; the Models page shows the real figure once a model is on
 disk. A model that needs a newer GPU than yours is still listed, with the
@@ -253,6 +423,11 @@ before using output in monetised work.
 free for personal use, with commercial use subject to the licence's terms
 (including a revenue limit).
 
+**Parakeet TDT 0.6B v3** is by NVIDIA, released under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which requires
+credit. The ONNX conversion VoiceCraft downloads is by istupakov. Whisper
+large-v3-turbo (MIT) is downloaded from its `faster-whisper` conversion.
+
 **Stable Audio 3: Powered by Stability AI.** Its weights are under the
 [Stability AI Community License](https://stability.ai/license): free for personal
 use and for organisations below $1M annual revenue; larger ones need a licence
@@ -270,6 +445,12 @@ The **Settings** page has:
 - **Storage**: the ffmpeg binaries in use, and the data folder broken down by
   kind with **Reclaim space**, which deletes scratch files and orphans, never
   anything the app still lists.
+- **Transcription**: whether a transcript keeps its audio after transcription
+  (on by default).
+- **Dictation**: the hotkey that types into other applications, off until you
+  enable it, with its mode, how the text gets in, keeping dictations, and
+  starting when you log in (see [Dictate into other
+  applications](#dictate-into-other-applications)).
 - **Updates**: the version you run, a **Check now** button, and a switch for the
   check at startup.
 - **About**: credits for the model authors, with links to their licences.
@@ -287,8 +468,13 @@ The backend listens on **127.0.0.1:17610**. `VOICECRAFT_PORT` overrides it
     says so. Apple Silicon gets Metal (MPS) acceleration automatically.
   - **Music and sound effects**: ACE-Step and MOSS need an NVIDIA GPU.
     Stable Audio 3 Small runs without one.
+  - **Transcription**: no GPU needed. Parakeet (live text, dictation) runs on the
+    CPU; Whisper uses an NVIDIA GPU when present and is much slower without one.
+  - **Recording**: a microphone for Microphone and Both. Computer audio needs
+    only a sound output. Files need neither.
 - **Disk**: the shared runtime takes a few GB. Each model adds its own download,
-  from ~0.4 GB for Kokoro up to ~21 GB for ACE-Step XL.
+  from ~0.4 GB for Kokoro up to ~21 GB for ACE-Step XL. A recording takes about
+  350 MB per hour per channel while it is being made.
 - Nothing else: the app installs Python and ffmpeg itself.
 
 ## Developing
@@ -298,6 +484,13 @@ You need Python 3.12, Node 20+, Rust (stable), the
 (Windows: MSVC build tools + WebView2; Linux: `libwebkit2gtk-4.1-dev`,
 `libappindicator3-dev`, `librsvg2-dev`, `patchelf`; macOS: Xcode command line
 tools), and `ffmpeg` / `ffprobe` on `PATH` to run the backend directly.
+
+```
+app/         React + TypeScript + Tailwind (Vite): Profiles, Generate, Transcribe, Library, Editor, Models, Settings
+src-tauri/   Tauri (Rust) desktop shell: launches the backend as a child process, captures audio, hotkey dictation
+backend/     FastAPI + SQLite + ffmpeg  (see backend/README.md)
+website/     Public landing page: static HTML, CSS and JavaScript, no build step
+```
 
 ```powershell
 # 1. backend deps (see backend/README.md for the platform-specific torch command first)
@@ -329,7 +522,7 @@ npm run backend:test   # ffmpeg-backed smoke test, no models needed
 
 The other backend test suites run the same way and need no models or GPU:
 `python backend/tests/test_<name>.py` (`plumbing`, `audio`, `sa3`, `kitten`,
-`timeline`).
+`timeline`, `transcribe`).
 
 `npm run dev` starts the Python backend with `.venv\Scripts\python.exe`
 (`.venv/bin/python` on macOS/Linux), or `python` if there is no venv. To attach

@@ -6,6 +6,20 @@ import { Notice } from "./common";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 
+/** What the card reads of an engine (music, sound effects or transcription). */
+type GateEngine = Pick<
+  AudioEngine,
+  | "label"
+  | "installed"
+  | "supported"
+  | "unsupported_reason"
+  | "model_downloaded"
+  | "model_title"
+  | "download_estimate_bytes"
+  | "license_name"
+  | "gated"
+>;
+
 /**
  * Between a mode's tab and its form: until the engine is installed, supported
  * and has its weights, show one card that says what is missing and where to get
@@ -16,7 +30,7 @@ import { useT } from "@/i18n";
  * reports it (null while that call is in flight or when the backend doesn't know
  * of one).
  */
-export function EngineGate<E extends AudioEngine>({
+export function EngineGate<E extends GateEngine>({
   engine,
   passedOver = null,
   loading,
@@ -32,7 +46,7 @@ export function EngineGate<E extends AudioEngine>({
    * The kind's usual engine, when this machine can't run it and `engine` is the
    * lighter one offered instead (ACE-Step on a PC without an NVIDIA GPU).
    */
-  passedOver?: AudioEngine | null;
+  passedOver?: GateEngine | null;
   loading: boolean;
   /** The Models page section and the card titles: "Sound effects", "Music generation". */
   subject: string;
@@ -118,7 +132,7 @@ export function EngineGate<E extends AudioEngine>({
 }
 
 /** The gated-model part of an install card: what it is, and the token field. */
-function GatedStep({ engine }: { engine: AudioEngine }) {
+function GatedStep({ engine }: { engine: GateEngine }) {
   const t = useT();
   return (
     <div className="space-y-2 rounded-md border px-3 py-3">
@@ -137,8 +151,8 @@ function EngineCard({
   children,
   action,
 }: {
-  engine: AudioEngine;
-  passedOver?: AudioEngine | null;
+  engine: GateEngine;
+  passedOver?: GateEngine | null;
   title: string;
   children: ReactNode;
   action?: ReactNode;

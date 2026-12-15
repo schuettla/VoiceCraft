@@ -11,6 +11,7 @@
         "resizable": true,
         "theme": "Dark",
         "decorations": false,
+        "visible": false,
         "shadow": true
       }
     ]

@@ -26,6 +26,12 @@ export const DEFAULT_PREFERENCES: Preferences = {
   default_sfx_takes: 1,
   default_kitten_style: "stable",
   idle_unload_minutes: 10,
+  keep_transcript_audio: true,
+  dictation_enabled: false,
+  dictation_hotkey: "Ctrl+Shift+Space",
+  dictation_mode: "hold",
+  dictation_insert: "type",
+  dictation_keep: false,
 };
 
 let cache: Preferences | null = null;

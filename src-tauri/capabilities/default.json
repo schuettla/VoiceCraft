@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The webview only talks to the local backend over HTTP; process spawning happens in Rust, so no shell permissions are granted to the frontend. The window permissions drive the custom Windows title bar (drag regions and caption buttons).",
+  "description": "The webview only talks to the local backend over HTTP; process spawning happens in Rust, so no shell permissions are granted to the frontend. The window permissions drive the custom Windows title bar (drag regions and caption buttons); destroy lets the close confirmation shown during a recording close the window afterwards.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-minimize",
     "core:window:allow-toggle-maximize",
-    "core:window:allow-close"
+    "core:window:allow-close",
+    "core:window:allow-destroy"
   ]
 }

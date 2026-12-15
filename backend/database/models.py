@@ -134,3 +134,56 @@ class EditProject(Base):
     duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_now)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class Transcript(Base):
+    """Speech turned into text. Its audio lives in `recordings/<id>/`."""
+
+    __tablename__ = "transcripts"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    # file (an upload or a clip) | mic | system | both
+    source: Mapped[str] = mapped_column(String(8), nullable=False, default="file")
+    # recording | queued | processing | completed | failed | cancelled
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    language: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    model_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    duration_seconds: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # What plays: the file, or the recording (a mix of both channels for a
+    # meeting). Null once it was not to be kept.
+    audio_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The two channels of a meeting (of any recording while it is running).
+    mic_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    system_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    warning: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[dt.datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+    segments: Mapped[list["TranscriptSegment"]] = relationship(
+        cascade="all, delete-orphan", passive_deletes=True,
+        order_by="TranscriptSegment.start, TranscriptSegment.id",
+    )
+
+
+class TranscriptSegment(Base):
+    """One line of a transcript."""
+
+    __tablename__ = "transcript_segments"
+    # Ids are never reused, so "lines after id N" stays true across a re-run.
+    __table_args__ = {"sqlite_autoincrement": True}
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    transcript_id: Mapped[str] = mapped_column(
+        ForeignKey("transcripts.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    channel: Mapped[str | None] = mapped_column(String(8), nullable=True)  # me | others
+    start: Mapped[float] = mapped_column(Float, nullable=False)
+    end: Mapped[float] = mapped_column(Float, nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    # [[start, end, word], …] as JSON. Stale once the line was edited.
+    words: Mapped[str | None] = mapped_column(Text, nullable=True)
+    edited: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="0"
+    )

@@ -1,11 +1,16 @@
 mod backend;
+mod capture;
+mod dictation;
 mod setup;
 
 use std::sync::atomic::Ordering;
 
 use tauri::{AppHandle, Manager, RunEvent, State, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
 
 use backend::BackendProcess;
+use capture::Capture;
+use dictation::Dictation;
 use setup::{EngineAction, SetupLock, SetupStatus};
 
 /// What the onboarding screen polls: engine install state + whether the
@@ -20,6 +25,7 @@ fn setup_status(app: AppHandle) -> SetupStatus {
 /// Kick off the install on a worker thread; progress arrives as events.
 #[tauri::command]
 fn setup_install(app: AppHandle, lock: State<'_, SetupLock>, force_cpu: bool) -> Result<(), String> {
+    refuse_while_recording(&app)?;
     if lock.0.swap(true, Ordering::SeqCst) {
         return Err("Setup is already running.".into());
     }
@@ -52,7 +58,16 @@ fn setup_install(app: AppHandle, lock: State<'_, SetupLock>, force_cpu: bool) ->
     Ok(())
 }
 
-/// Install or remove a music / SFX engine on a worker thread. Shares the setup
+/// Installing stops the backend, which would take the live text of a running
+/// recording with it.
+fn refuse_while_recording(app: &AppHandle) -> Result<(), String> {
+    if capture::is_recording(app) {
+        return Err("Stop the recording first.".into());
+    }
+    Ok(())
+}
+
+/// Install or remove an on-demand engine on a worker thread. Shares the setup
 /// lock, so it can't overlap first-run setup or another engine job.
 fn spawn_engine_job(
     app: AppHandle,
@@ -60,7 +75,8 @@ fn spawn_engine_job(
     name: String,
     action: EngineAction,
 ) -> Result<(), String> {
-    let spec = setup::audio_engine(&name)?; // reject an unknown name before taking the lock
+    let spec = setup::engine_spec(&name)?; // reject an unknown name before taking the lock
+    refuse_while_recording(&app)?;
     let engine = spec.name;
     if lock.0.swap(true, Ordering::SeqCst) {
         return Err("Another install is already running.".into());
@@ -103,7 +119,14 @@ fn backend_start(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
-    std::process::Command::new("explorer")
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
         .arg(path)
         .spawn()
         .map(|_| ())
@@ -161,9 +184,20 @@ mod tests {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First: a second launch opens the running app instead of starting a
+        // second backend on the same port.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            dictation::open_main(app);
+        }))
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        // "Start with Windows" launches into the tray, without the window.
+        .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec!["--hidden"])))
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(BackendProcess::default())
         .manage(SetupLock::default())
+        .manage(Capture::default())
+        .manage(Dictation::default())
         .invoke_handler(tauri::generate_handler![
             setup_status,
             setup_install,
@@ -171,17 +205,59 @@ pub fn run() {
             engine_uninstall,
             backend_start,
             open_path,
-            open_url
+            open_url,
+            capture::audio_sources,
+            capture::capture_start,
+            capture::capture_status,
+            capture::capture_pause,
+            capture::capture_resume,
+            capture::capture_stop,
+            capture::capture_monitor,
+            capture::capture_monitor_stop,
+            capture::open_mic_settings,
+            dictation::dictation_status,
+            dictation::dictation_reload,
+            dictation::dictation_labels,
+            dictation::dictation_autostart,
+            dictation::dictation_deliver,
+            dictation::dictation_abort
         ])
         .setup(|app| {
+            let handle = app.handle().clone();
             // Best effort: if the runtime isn't installed yet this fails and
             // the UI shows the setup wizard instead.
-            let _ = backend::start(&app.handle().clone());
+            let _ = backend::start(&handle);
+            dictation::init(&handle);
+            // The window is declared hidden, so nothing flashes at a launch from
+            // autostart. It stays hidden only if the tray is there to open it.
+            let to_tray = std::env::args().any(|arg| arg == "--hidden") && dictation::close_to_tray(&handle);
+            if !to_tray {
+                dictation::open_main(&handle);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
-            if matches!(event, WindowEvent::Destroyed) {
-                backend::stop(window.app_handle());
+            // The indicator window comes and goes; only the main one is the app.
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    // With dictation on, closing hides the window: the hotkey
+                    // has to keep working. A note being recorded is the
+                    // exception, since the page asks before closing that.
+                    if dictation::close_to_tray(window.app_handle()) {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                }
+                WindowEvent::Destroyed => {
+                    capture::shutdown(window.app_handle());
+                    backend::stop(window.app_handle());
+                    // The hidden indicator window would keep the app alive.
+                    window.app_handle().exit(0);
+                }
+                _ => {}
             }
         })
         .build(tauri::generate_context!())
@@ -190,7 +266,13 @@ pub fn run() {
             // Belt and braces: kill the backend on every exit path (FR12). The
             // Python side also watches our pid in case we die uncleanly.
             if matches!(event, RunEvent::ExitRequested { .. } | RunEvent::Exit) {
+                capture::shutdown(app);
                 backend::stop(app);
+            }
+            // Clicking the Dock icon while the window is hidden in the tray.
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = event {
+                dictation::open_main(app);
             }
         });
 }

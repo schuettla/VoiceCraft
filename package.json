@@ -1,7 +1,7 @@
 {
   "name": "voicecraft",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local-first voice cloning and podcast assembly studio",
   "scripts": {
     "dev": "tauri dev",

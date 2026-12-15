@@ -98,6 +98,8 @@ class GenerateRequest(BaseModel):
     # A catalog entry of the profile's engine (Qwen 0.6B / 1.7B, Kitten packed /
     # small). Omitted: the one the engine has active.
     model_id: str | None = Field(default=None, max_length=64)
+    # Add the missing high frequencies after synthesis and save at 48 kHz.
+    enhance: bool = False
 
 
 AudioKind = Literal["music", "sfx"]
@@ -749,6 +751,8 @@ class HealthOut(BaseModel):
     data_dir: str
     ffmpeg: bool
     engines: list[EngineStatus]
+    # The transcript being worked on, so a waiting job can say what it waits for.
+    transcribing: str | None = None
 
 
 # --------------------------------------------------------------------------
@@ -779,6 +783,18 @@ class Preferences(BaseModel):
     # Minutes without a job before loaded models are unloaded to free the GPU;
     # 0 keeps them loaded. `VOICECRAFT_IDLE_UNLOAD_SECONDS`, when set, wins.
     idle_unload_minutes: int = Field(default=10, ge=0, le=240)
+    # Whether a transcript keeps its audio (for playback and "transcribe again").
+    keep_transcript_audio: bool = True
+    # Dictating into other applications with a global hotkey (Phase 3). The
+    # desktop shell reads these from settings.json before any page loads, so
+    # they have to stay plain values. Off until the user turns it on.
+    dictation_enabled: bool = False
+    # "Ctrl+Shift+Space": modifiers and one main key, joined by "+".
+    dictation_hotkey: str = Field(default="Ctrl+Shift+Space", max_length=64, pattern=r"^[A-Za-z0-9+ ]+$")
+    dictation_mode: Literal["hold", "toggle"] = "hold"
+    dictation_insert: Literal["type", "paste"] = "type"
+    # Keep each dictation as a transcript. By default nothing is kept.
+    dictation_keep: bool = False
 
 
 class DirectoryInfo(BaseModel):
@@ -828,3 +844,131 @@ class ResourcesOut(BaseModel):
 class CleanupResult(BaseModel):
     files_removed: int
     bytes_freed: int
+
+
+# --------------------------------------------------------------------------
+# Transcripts
+# --------------------------------------------------------------------------
+
+
+TranscriptStatus = Literal[
+    "recording", "queued", "processing", "completed", "failed", "cancelled"
+]
+
+
+class TranscriptSegmentOut(BaseModel):
+    id: int
+    channel: str | None
+    start: float
+    end: float
+    text: str
+    # [start, end, word]; null once the line was edited.
+    words: list[tuple[float, float, str]] | None
+    edited: bool
+
+
+class TranscriptSummary(BaseModel):
+    id: str
+    title: str
+    source: str
+    status: TranscriptStatus
+    language: str | None
+    duration_seconds: float | None
+    created_at: dt.datetime
+    updated_at: dt.datetime
+    error: str | None
+    progress: float | None          # 0..1 while processing
+    snippet: str | None = None
+    live: bool = False              # a recording that is being read right now
+
+
+class PartialLine(BaseModel):
+    """A sentence still being spoken. It may change until it is a line."""
+
+    channel: str | None             # me | others, or null for a single channel
+    text: str
+
+
+class TranscriptOut(TranscriptSummary):
+    model_id: str | None
+    warning: str | None
+    audio_path: str | None
+    edited: bool                    # any line was changed by hand
+    segments: list[TranscriptSegmentOut]
+    partials: list[PartialLine] = []  # one per channel being spoken on
+
+
+class LiveStart(BaseModel):
+    """Follow a recording the desktop shell is writing."""
+
+    recording_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    title: str | None = Field(default=None, max_length=200)
+
+
+class DictationStart(BaseModel):
+    """A hotkey dictation: the shell is recording, the backend turns it into text."""
+
+    recording_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class DictationResult(BaseModel):
+    text: str
+    complete: bool = True           # false: the engine broke off before the end
+
+
+class TranscriptRename(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+
+
+class SegmentEdit(BaseModel):
+    text: str = Field(max_length=10_000)
+
+
+class ReplaceRequest(BaseModel):
+    find: str = Field(min_length=1, max_length=200)
+    replace: str = Field(default="", max_length=200)
+    match_case: bool = False
+
+
+class ReplaceResult(BaseModel):
+    replaced: int
+    transcript: TranscriptOut
+
+
+class VoiceSampleRequest(BaseModel):
+    """Cut a stretch of one speaker out of a transcript's audio."""
+
+    channel: Literal["me", "others"] | None = None
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+
+
+class SnippetOut(BaseModel):
+    """The text of a short clip, which is read in the background."""
+
+    id: str
+    status: Literal["queued", "processing", "completed", "failed"]
+    text: str | None
+    language: str | None
+    error: str | None
+
+
+class ExportedFile(BaseModel):
+    path: str
+
+
+class TranscriptionEngineOut(BaseModel):
+    name: str
+    label: str
+    installed: bool
+    supported: bool
+    unsupported_reason: str | None
+    model_id: str
+    model_title: str
+    model_downloaded: bool
+    download_estimate_bytes: int
+    license_name: str
+    gated: bool
+    loaded: bool
+    device: str | None
+    ready: bool

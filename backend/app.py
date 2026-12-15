@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -16,13 +17,19 @@ from backends import all_backends, unload_all
 from database.session import init_db
 from models import EngineStatus, HealthOut
 from routes import audio as audio_route
-from routes import edit, generate, profiles, settings
+from routes import dictation, edit, generate, profiles, settings, transcripts
 from routes import models as models_route
-from services import generation_service, model_service, voice_service
+from services import (
+    generation_service,
+    live_service,
+    model_service,
+    transcribe_service,
+    voice_service,
+)
 from utils import audio
 from utils.paths import is_managed
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 
 log = logging.getLogger(__name__)
 
@@ -32,6 +39,9 @@ _MEDIA_TYPES = {
     ".ogg": "audio/ogg",
     ".flac": "audio/flac",
     ".m4a": "audio/mp4",
+    ".aac": "audio/aac",
+    ".opus": "audio/ogg",
+    ".oga": "audio/ogg",
 }
 
 
@@ -58,12 +68,19 @@ async def lifespan(_app: FastAPI):
     )
     init_db()
     generation_service.reset_stale_jobs()
+    transcribe_service.reset_stale_jobs()
+    live_service.adopt_recordings()
+    if config.preference("dictation_enabled", False):
+        # So the first press of the hotkey doesn't wait for the model to load.
+        threading.Thread(target=live_service.warm, name="parakeet-warm", daemon=True).start()
     voice_service.reset_stale()
     # Voices whose print never finished — or was never extracted, because the
     # profile predates this step — are re-queued rather than failing later.
     voice_service.resume_pending()
     log.info("VoiceCraft backend ready — data dir: %s", config.DATA_DIR)
     yield
+    live_service.shutdown()
+    transcribe_service.shutdown()
     generation_service.shutdown()
     model_service.shutdown()
     unload_all()
@@ -93,6 +110,8 @@ def create_app() -> FastAPI:
     app.include_router(edit.router)
     app.include_router(models_route.router)
     app.include_router(settings.router)
+    app.include_router(transcripts.router)
+    app.include_router(dictation.router)
 
     @app.get("/api/health", response_model=HealthOut)
     def health() -> HealthOut:
@@ -120,6 +139,7 @@ def create_app() -> FastAPI:
             data_dir=str(config.DATA_DIR),
             ffmpeg=has_ffmpeg,
             engines=engines,
+            transcribing=transcribe_service.running_id(),
         )
 
     @app.get("/api/files")

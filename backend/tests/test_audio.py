@@ -96,7 +96,7 @@ SHARED_FILES = [extra.filename for extra in catalog.ACESTEP_SHARED]
 def test_catalog() -> None:
     print("catalog: music and sfx entries")
     check("categories list music and sfx after speech",
-          [key for key, _ in catalog.CATEGORIES] == ["speech", "music", "sfx"])
+          [key for key, _ in catalog.CATEGORIES] == ["speech", "music", "sfx", "enhance", "transcribe"])
     check("music defaults to ACE-Step, sfx to MOSS",
           catalog.default_engine("music") == "acestep" and catalog.default_engine("sfx") == "moss_sfx")
     check("an empty category has no default", catalog.default_engine("nope") is None)
@@ -162,7 +162,7 @@ def test_attributions() -> None:
     repos = {spec.repo_id for spec in catalog.MODELS}
     sources = re.findall(r'sourceUrl: "https://huggingface\.co/([^"]+)"', text)
     check("every model page link points at a catalog repo",
-          len(sources) == 8 and all(repo in repos for repo in sources), str(sources))
+          len(sources) == 11 and all(repo in repos for repo in sources), str(sources))
     check("both Stable Audio 3 repos have a model page link",
           {catalog.SA3_REPO_MUSIC, catalog.SA3_REPO_SFX} <= set(sources))
 

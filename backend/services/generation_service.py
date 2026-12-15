@@ -23,16 +23,17 @@ import catalog
 import config
 from backends import (
     AudioSpec,
+    SynthesisResult,
     VoiceSpec,
     all_backends,
     get_backend,
-    unload_all,
     unload_except,
+    uses_gpu,
 )
 from database.models import Generation, Profile
 from database.session import session_scope
 from models import GenerateRequest, GenerationStatus
-from services import model_service
+from services import enhance_service, model_service
 from utils import audio
 from utils.paths import slugify, unique_path
 
@@ -118,20 +119,35 @@ def _tracked(fn, args) -> None:
 
 
 def _idle_check() -> bool:
-    """Unload everything if the worker has been idle long enough. True if it did."""
-    # The lock is held across the unload: `submit` takes it to count a new job,
-    # so a job can't be queued while the models it needs are being torn down.
+    """Unload what has been idle long enough. True if something was unloaded."""
     limit = idle_seconds()
     if limit <= 0:
         return False
+    released = _release_idle_cpu(limit)
+    # The lock is held across the unload: `submit` takes it to count a new job,
+    # so a job can't be queued while the models it needs are being torn down.
     with _state_lock:
         if _pending or time.monotonic() - _last_activity < limit:
-            return False
-        if not any(backend.is_loaded() for backend in all_backends().values()):
-            return False
+            return released
+        if not any(b.is_loaded() and uses_gpu(b) for b in all_backends().values()):
+            return released
         log.info("idle for %.0fs — unloading models", limit)
-        unload_all()
+        unload_except(None)
         return True
+
+
+def _release_idle_cpu(limit: float) -> bool:
+    """Engines off the GPU don't work through the job queue, so they are timed by
+    their own last use. One that a recording is using stays."""
+    released = False
+    for backend in all_backends().values():
+        if uses_gpu(backend) or not backend.is_loaded() or backend.busy():
+            continue
+        if time.monotonic() - backend.last_used >= limit:
+            log.info("idle for %.0fs — unloading %s", limit, backend.name)
+            backend.unload()
+            released = True
+    return released
 
 
 def _watch_interval() -> float:
@@ -155,7 +171,7 @@ def _watch_idle() -> None:
             log.warning("idle unload failed", exc_info=True)
 
 
-def _ensure_watcher() -> None:
+def ensure_watcher() -> None:
     global _watcher
     if idle_seconds() <= 0 or (_watcher and _watcher.is_alive()):
         return
@@ -175,7 +191,7 @@ def submit(fn, *args) -> None:
     global _pending
     with _state_lock:
         _pending += 1
-    _ensure_watcher()
+    ensure_watcher()
     _executor.submit(_tracked, fn, args)
 
 
@@ -271,8 +287,17 @@ def enqueue(session: Session, request: GenerateRequest) -> Generation:
             model = catalog.active_model(profile.engine)
         except KeyError:
             model = None
+    if request.enhance and not enhance_service.ready():
+        raise EngineNotReady(
+            "The speech enhancer is not downloaded yet. Get it from the Models page."
+        )
+
     # Recorded for the lists; it stays out of `VoiceSpec.options`, which is what the engine reads.
-    recorded = {**options, **({"model": model.id} if model else {})}
+    recorded = {
+        **options,
+        **({"model": model.id} if model else {}),
+        **({"enhance": True} if request.enhance else {}),
+    }
 
     generation = Generation(
         profile_id=profile.id,
@@ -302,7 +327,7 @@ def enqueue(session: Session, request: GenerateRequest) -> Generation:
     )
     submit(
         _run_job, generation.id, profile.engine, voice, out_path, request.text,
-        request.model_id,
+        request.model_id, request.enhance,
     )
     return generation
 
@@ -321,12 +346,27 @@ def _run_job(
     out_path: Path,
     text: str,
     model_id: str | None = None,
+    enhance: bool = False,
 ) -> None:
-    _execute(
-        generation_id, engine, out_path,
-        lambda backend, raw_path: backend.synthesize(text, voice, raw_path),
-        model_id,
-    )
+    def produce(backend, raw_path):
+        result = backend.synthesize(text, voice, raw_path)
+        return _enhanced(result) if enhance else result
+
+    _execute(generation_id, engine, out_path, produce, model_id)
+
+
+def _enhanced(result: SynthesisResult) -> SynthesisResult:
+    """Enhance a finished take in place. A failure costs the highs, never the take."""
+    try:
+        enhance_service.enhance_file(Path(result.path))
+    except Exception as exc:  # noqa: BLE001 - the synthesized audio is still good
+        log.warning("speech enhancement failed", exc_info=True)
+        note = (
+            "Enhancement failed, so this is the engine's original audio "
+            f"({type(exc).__name__}: {exc})."
+        )
+        result.warning = " ".join(filter(None, (result.warning, note)))
+    return result
 
 
 def run_audio_job(

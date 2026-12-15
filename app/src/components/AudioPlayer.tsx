@@ -43,6 +43,8 @@ type AudioContextValue = {
   duration: number;
   /** Load a track and start it. Same id again just toggles play/pause. */
   play: (track: Track) => void;
+  /** Play `track` from `seconds` on, whether or not it is already loaded. */
+  playAt: (track: Track, seconds: number) => void;
   toggle: () => void;
   seek: (seconds: number) => void;
   stop: () => void;
@@ -110,7 +112,7 @@ export function AudioProvider({ children }: { children: ReactNode }) {
     (next: Track) => {
       const el = ref.current;
       if (!el) return;
-      if (track?.id === next.id) {
+      if (track?.id === next.id && track.path === next.path) {
         if (el.paused) void el.play().catch(() => undefined);
         else el.pause();
         return;
@@ -120,6 +122,24 @@ export function AudioProvider({ children }: { children: ReactNode }) {
       setDuration(0);
       el.src = fileUrl(next.path);
       el.currentTime = 0;
+      void el.play().catch(() => undefined);
+    },
+    [track],
+  );
+
+  const playAt = useCallback(
+    (next: Track, seconds: number) => {
+      const el = ref.current;
+      if (!el) return;
+      // The path is compared too: a transcript's audio can move to a new file.
+      if (track?.id !== next.id || track.path !== next.path) {
+        setTrack(next);
+        setDuration(0);
+        el.src = fileUrl(next.path);
+      }
+      // Before the metadata is in, this sets where playback will start.
+      el.currentTime = seconds;
+      setTime(seconds);
       void el.play().catch(() => undefined);
     },
     [track],
@@ -153,8 +173,8 @@ export function AudioProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ track, playing, time, duration, play, toggle, seek, stop, muted, toggleMute }),
-    [track, playing, time, duration, play, toggle, seek, stop, muted, toggleMute],
+    () => ({ track, playing, time, duration, play, playAt, toggle, seek, stop, muted, toggleMute }),
+    [track, playing, time, duration, play, playAt, toggle, seek, stop, muted, toggleMute],
   );
 
   return (

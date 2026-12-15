@@ -2,6 +2,7 @@ import { ShieldCheck } from "lucide-react";
 import type { Health } from "@/lib/types";
 import { EngineStatus } from "@/components/EngineStatus";
 import { SystemResources } from "@/components/SystemResources";
+import { RecordingIndicator } from "@/components/transcribe/RecordingControls";
 import { useT } from "@/i18n";
 
 /** The window's status bar, full width under the sidebar and content: backend /
@@ -12,11 +13,13 @@ export function StatusBar({
   reachable,
   onOpenModels,
   onRunSetup,
+  onOpenTranscript,
 }: {
   health: Health | null;
   reachable: boolean | null;
   onOpenModels: () => void;
   onRunSetup: () => void;
+  onOpenTranscript: (id: string) => void;
 }) {
   const t = useT();
   return (
@@ -28,6 +31,7 @@ export function StatusBar({
         <ShieldCheck className="size-3.5 shrink-0" />
         <span className="truncate">{t("shell.localOnly")}</span>
       </span>
+      <RecordingIndicator onOpen={onOpenTranscript} />
       <EngineStatus
         health={health}
         reachable={reachable}

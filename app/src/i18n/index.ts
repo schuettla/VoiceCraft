@@ -88,6 +88,14 @@ if (typeof window !== "undefined") {
     applyToDocument();
     listeners.forEach((listener) => listener());
   });
+  // Another window of the app (the dictation indicator) changed the language.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== null && event.key !== STORAGE_KEY) return;
+    preference = readPreference();
+    language = resolve(preference);
+    applyToDocument();
+    listeners.forEach((listener) => listener());
+  });
 }
 
 function subscribe(listener: () => void) {

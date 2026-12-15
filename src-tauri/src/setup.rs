@@ -62,25 +62,27 @@ const ENGINE_PACKAGES: [&str; 6] = [
     "kittenml==0.9.4",
 ];
 
-/// A music / SFX engine that installs on demand from the Models page.
+/// An engine that installs on demand from the Models page: music, sound effects
+/// or transcription.
 ///
-/// Both come from GitHub only (ACE-Step's PyPI package is the old 1.0 line and
+/// ACE-Step and MOSS come from GitHub only (ACE-Step's PyPI package is the old 1.0 line and
 /// pins transformers 4.50), so each is pinned to the commit the Phase 0 spike
 /// ran. They are fetched as source *archives*, not `git+https` URLs: that keeps
 /// the app dependency-free (no git on a clean machine) and is just as exact.
 /// The package itself goes in with `--no-deps`; `deps` is the curated list the
 /// spike found sufficient, which leaves out training and demo extras (gradio,
 /// lightning, peft, tensorboard, …).
-pub struct AudioEngineSpec {
+pub struct EngineSpec {
     /// Registry name in `backend/backends/__init__.py`.
     pub name: &'static str,
     pub label: &'static str,
     /// Module that must import afterwards.
     import: &'static str,
     deps: &'static [&'static str],
-    /// Installed last, with `--no-deps`.
-    source: &'static str,
-    /// Distribution names to remove on uninstall — the engine's own package
+    /// Installed last, with `--no-deps`: archives of a pinned commit, or
+    /// `name==version` pins.
+    sources: &'static [&'static str],
+    /// Distribution names to remove on uninstall — the engine's own packages
     /// only; its small dependencies are shared and stay.
     dists: &'static [&'static str],
     /// Override lines for this engine's install only, on top of the shared file.
@@ -102,8 +104,8 @@ const SA3_DEPS: &[&str] = &["einops", "packaging", "safetensors", "tqdm", "sound
 /// The two modules the backend adapter imports.
 const SA3_IMPORT: &str = "stable_audio_3.model, stable_audio_3.loading_utils";
 
-const AUDIO_ENGINES: [AudioEngineSpec; 4] = [
-    AudioEngineSpec {
+const ON_DEMAND_ENGINES: [EngineSpec; 5] = [
+    EngineSpec {
         name: "acestep",
         label: "ACE-Step 1.5",
         // The two modules the backend adapter imports, so a missing dependency
@@ -125,11 +127,11 @@ const AUDIO_ENGINES: [AudioEngineSpec; 4] = [
             "hf_xet",
         ],
         // Commit ca1e85fe (2026-08-29), the one the spike ran on the GTX 1060.
-        source: "https://github.com/ACE-Step/ACE-Step-1.5/archive/ca1e85fe9430179831e6bc6be790c332190a3866.zip",
+        sources: &["https://github.com/ACE-Step/ACE-Step-1.5/archive/ca1e85fe9430179831e6bc6be790c332190a3866.zip"],
         dists: &["ace-step"],
         overrides: &[],
     },
-    AudioEngineSpec {
+    EngineSpec {
         name: "moss_sfx",
         label: "MOSS-SoundEffect v2",
         import: "moss_soundeffect_v2",
@@ -146,29 +148,50 @@ const AUDIO_ENGINES: [AudioEngineSpec; 4] = [
         ],
         // Commit 934d6826, the one the spike ran. The package lives in a
         // subdirectory of the MOSS-TTS repository.
-        source: "moss-soundeffect-v2 @ https://github.com/OpenMOSS/MOSS-TTS/archive/934d6826b084c46a0d033402174d5f8ac4ed2519.zip#subdirectory=moss_soundeffect_v2",
+        sources: &["moss-soundeffect-v2 @ https://github.com/OpenMOSS/MOSS-TTS/archive/934d6826b084c46a0d033402174d5f8ac4ed2519.zip#subdirectory=moss_soundeffect_v2"],
         dists: &["moss-soundeffect-v2"],
         // descript-audiotools declares protobuf<3.20, which breaks onnx. It runs
         // fine on protobuf 7, and only an override (not a constraint) may loosen
         // another package's bound.
         overrides: &["protobuf>=6.31.1"],
     },
-    AudioEngineSpec {
+    EngineSpec {
         name: "sa3_music",
         label: "Stable Audio 3 Small",
         import: SA3_IMPORT,
         deps: SA3_DEPS,
-        source: SA3_SOURCE,
+        sources: &[SA3_SOURCE],
         dists: &["stable-audio-3"],
         overrides: &[],
     },
-    AudioEngineSpec {
+    EngineSpec {
         name: "sa3_sfx",
         label: "Stable Audio 3 Small",
         import: SA3_IMPORT,
         deps: SA3_DEPS,
-        source: SA3_SOURCE,
+        sources: &[SA3_SOURCE],
         dists: &["stable-audio-3"],
+        overrides: &[],
+    },
+    // Speech to text (backends/whisper_backend.py). The pins are the ones the
+    // Phase 0 spike ran on this runtime; installed with `--no-deps` none of them
+    // moves torch or transformers. `onnx-asr` is the live-text engine.
+    EngineSpec {
+        name: "whisper",
+        label: "Whisper",
+        // torch first: it loads the CUDA DLLs ctranslate2 needs.
+        import: "torch, ctranslate2, faster_whisper, onnx_asr",
+        // Already in the runtime; named so a slimmed one gets them back.
+        // `soxr` resamples a live recording.
+        deps: &["onnxruntime", "soxr", "tokenizers", "tqdm"],
+        sources: &[
+            "ctranslate2==4.9.3",
+            "av==19.1.0",
+            "faster-whisper==1.2.1",
+            "onnx-asr==0.13.0",
+        ],
+        // `av` stays: other packages may come to use it.
+        dists: &["faster-whisper", "ctranslate2", "onnx-asr"],
         overrides: &[],
     },
 ];
@@ -1013,7 +1036,7 @@ pub fn install(app: AppHandle, force_cpu: bool) -> Result<(), String> {
 }
 
 // ---------------------------------------------------------------------------
-// Music / SFX engines (installed on demand from the Models page)
+// Engines installed on demand from the Models page
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1040,8 +1063,8 @@ struct EngineEvent {
     detail: Option<String>,
 }
 
-pub fn audio_engine(name: &str) -> Result<&'static AudioEngineSpec, String> {
-    AUDIO_ENGINES
+pub fn engine_spec(name: &str) -> Result<&'static EngineSpec, String> {
+    ON_DEMAND_ENGINES
         .iter()
         .find(|spec| spec.name == name)
         .ok_or_else(|| format!("unknown engine \"{name}\""))
@@ -1072,7 +1095,7 @@ pub fn engine_event(
 /// again whatever the outcome, and then sends the final `engine:state`.
 /// Weights are not touched either way — they have their own download / delete.
 pub fn run_engine_job(app: &AppHandle, name: &str, action: EngineAction) -> Result<(), String> {
-    let spec = audio_engine(name)?;
+    let spec = engine_spec(name)?;
     engine_event(app, spec.name, action, "running", None);
     let python = runtime_python()
         .ok_or_else(|| "The engine runtime isn't installed yet — run setup first.".to_string())?;
@@ -1092,14 +1115,14 @@ pub fn run_engine_job(app: &AppHandle, name: &str, action: EngineAction) -> Resu
     std::thread::sleep(std::time::Duration::from_millis(1500));
 
     match action {
-        EngineAction::Install => install_audio_engine(app, spec, &uv, &python, build),
-        EngineAction::Uninstall => uninstall_audio_engine(app, spec, &uv, &python),
+        EngineAction::Install => install_engine(app, spec, &uv, &python, build),
+        EngineAction::Uninstall => uninstall_engine(app, spec, &uv, &python),
     }
 }
 
-fn install_audio_engine(
+fn install_engine(
     app: &AppHandle,
-    spec: &AudioEngineSpec,
+    spec: &EngineSpec,
     uv: &Path,
     python: &Path,
     build: TorchBuild,
@@ -1131,7 +1154,7 @@ fn install_audio_engine(
         python,
         build,
         &["--no-deps".to_string()],
-        &[spec.source],
+        spec.sources,
         &format!("Installing {}", spec.label),
     )?;
 
@@ -1150,9 +1173,9 @@ fn install_audio_engine(
     })
 }
 
-fn uninstall_audio_engine(
+fn uninstall_engine(
     app: &AppHandle,
-    spec: &AudioEngineSpec,
+    spec: &EngineSpec,
     uv: &Path,
     python: &Path,
 ) -> Result<(), String> {
@@ -1190,19 +1213,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn audio_engines_are_pinned_to_a_full_commit() {
-        for spec in &AUDIO_ENGINES {
-            let hash = spec
-                .source
-                .split("/archive/")
-                .nth(1)
-                .and_then(|rest| rest.split(".zip").next())
-                .unwrap_or_else(|| panic!("{} is not a GitHub archive URL", spec.name));
-            assert_eq!(hash.len(), 40, "{} must pin a full commit, got {hash:?}", spec.name);
-            assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{} pin is not hex", spec.name);
-            assert!(!spec.dists.is_empty() && !spec.deps.is_empty());
+    fn on_demand_engines_are_pinned() {
+        for spec in &ON_DEMAND_ENGINES {
+            for source in spec.sources {
+                if let Some(rest) = source.split("/archive/").nth(1) {
+                    let hash = rest.split(".zip").next().unwrap_or_default();
+                    assert_eq!(hash.len(), 40, "{} must pin a full commit, got {hash:?}", spec.name);
+                    assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{} pin is not hex", spec.name);
+                } else {
+                    let version = source.split("==").nth(1).unwrap_or_default();
+                    assert!(!version.is_empty(), "{}: {source} is neither a commit nor a version pin", spec.name);
+                }
+            }
+            assert!(!spec.sources.is_empty() && !spec.dists.is_empty() && !spec.deps.is_empty());
             assert!(
-                !spec.deps.iter().any(|dep| dep.starts_with("torch")),
+                !spec.deps.iter().chain(spec.sources).any(|dep| dep.starts_with("torch")),
                 "{}: torch is installed by setup and pinned by the overrides, never here",
                 spec.name
             );
@@ -1210,19 +1235,19 @@ mod tests {
     }
 
     #[test]
-    fn audio_engine_names_are_unique_and_found() {
-        for spec in &AUDIO_ENGINES {
-            assert_eq!(AUDIO_ENGINES.iter().filter(|s| s.name == spec.name).count(), 1);
-            assert_eq!(audio_engine(spec.name).unwrap().label, spec.label);
+    fn engine_names_are_unique_and_found() {
+        for spec in &ON_DEMAND_ENGINES {
+            assert_eq!(ON_DEMAND_ENGINES.iter().filter(|s| s.name == spec.name).count(), 1);
+            assert_eq!(engine_spec(spec.name).unwrap().label, spec.label);
         }
-        assert!(audio_engine("nope").is_err());
+        assert!(engine_spec("nope").is_err());
     }
 
     #[test]
     fn both_stable_audio_engines_install_the_same_package() {
-        let music = audio_engine("sa3_music").unwrap();
-        let sfx = audio_engine("sa3_sfx").unwrap();
-        assert_eq!(music.source, sfx.source);
+        let music = engine_spec("sa3_music").unwrap();
+        let sfx = engine_spec("sa3_sfx").unwrap();
+        assert_eq!(music.sources, sfx.sources);
         assert_eq!(music.dists, sfx.dists);
         assert_eq!(music.import, sfx.import);
     }

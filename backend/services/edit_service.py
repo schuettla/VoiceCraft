@@ -90,6 +90,27 @@ def create_asset(
     return _register(session, name=name.strip(), kind=kind, path=path, duration=duration)
 
 
+def import_file(session: Session, name: str, kind: str, source: Path) -> EditAsset:
+    """Copy a file the app already holds into the asset store.
+
+    Like `create_asset`, but from disk: a recording can be hours long, so it
+    is copied in chunks instead of being read into memory first.
+    """
+    if kind not in ("intro", "outro", "clip", "output"):
+        raise EditError("kind must be intro, outro, clip, or output")
+    path = unique_path(config.ASSETS_DIR, slugify(name, kind), source.suffix.lower() or ".wav")
+    try:
+        shutil.copyfile(source, path)
+    except OSError as exc:
+        path.unlink(missing_ok=True)
+        raise EditError("That audio could not be copied.") from exc
+    duration = audio.probe_duration(path)
+    if duration is None:
+        path.unlink(missing_ok=True)
+        raise EditError("That file could not be read as audio.")
+    return _register(session, name=name.strip(), kind=kind, path=path, duration=duration)
+
+
 def delete_asset(session: Session, asset_id: str) -> bool:
     asset = session.get(EditAsset, asset_id)
     if asset is None:

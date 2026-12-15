@@ -22,6 +22,14 @@ export default defineMessages({
     fr: "Voix avec lesquelles vous pouvez générer",
     it: "Voci con cui puoi generare",
   },
+  "nav.transcribe": { en: "Transcribe", de: "Transkribieren", es: "Transcribir", fr: "Transcrire", it: "Trascrivi" },
+  "nav.transcribe.hint": {
+    en: "Speech to text",
+    de: "Sprache zu Text",
+    es: "De voz a texto",
+    fr: "De la parole au texte",
+    it: "Da voce a testo",
+  },
   "nav.library": { en: "Library", de: "Bibliothek", es: "Biblioteca", fr: "Bibliothèque", it: "Libreria" },
   "nav.library.hint": {
     en: "Everything generated, with exports",

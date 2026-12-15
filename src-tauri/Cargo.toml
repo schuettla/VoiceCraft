@@ -1,9 +1,9 @@
 [package]
 name = "voicecraft"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local voice cloning and podcast assembly studio"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.85"
 
 [lib]
 name = "voicecraft_lib"
@@ -13,12 +13,57 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# `tray-icon`: the tray menu of hotkey dictation (src/dictation.rs).
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-shell = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Bakes backend/ into the exe so a lone VoiceCraft.exe is a complete portable build.
 rust-embed = { version = "8", features = ["include-exclude"] }
+# Recording ids for the Transcribe section.
+uuid = { version = "1", features = ["v4"] }
+
+# Dictation into other applications (src/dictation.rs).
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-global-shortcut = "2"
+# A second launch opens the running app instead of a second backend on the same port.
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-clipboard-manager = "2"
+
+# Recording (src/capture.rs) and dictation (src/dictation.rs).
+# `realtime`: the capture thread gets audio priority. `pulseaudio`: Linux records
+# through PulseAudio (PipeWire answers on the same socket); cpal's own `pipewire`
+# feature needs PipeWire 0.3.53, which the Ubuntu 22.04 build runner doesn't have.
+cpal = { version = "0.18.2", features = ["realtime", "pulseaudio"] }
+enigo = "0.6"
+
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Performance",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = "0.3"
+objc2-core-graphics = "0.3"
+
+# Which window has the keyboard focus, and which modifier keys are held (X11).
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = "0.13"
 
 # Debug builds: keep file/line info for backtraces but drop full variable debug info.
 # Cuts src-tauri/target/debug size substantially; only step-debugging of locals is reduced.

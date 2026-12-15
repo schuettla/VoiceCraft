@@ -15,6 +15,8 @@ const ENGINE_LABEL: Record<string, string> = {
   moss_sfx: "MOSS-SoundEffect",
   sa3_music: "Stable Audio 3 (music)",
   sa3_sfx: "Stable Audio 3 (effects)",
+  whisper: "Whisper",
+  parakeet: "Parakeet",
 };
 
 const label = (name: string) => ENGINE_LABEL[name] ?? name;

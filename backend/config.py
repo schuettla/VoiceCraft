@@ -59,6 +59,7 @@ ASSETS_DIR = DATA_DIR / "assets"         # reusable intro/outro/clip assets
 EDITS_DIR = DATA_DIR / "edits"           # trim/assemble/convert/render results
 TMP_DIR = DATA_DIR / "tmp"               # ffmpeg intermediates
 PEAKS_DIR = DATA_DIR / "peaks"           # cached waveform peak data (regenerable)
+RECORDINGS_DIR = DATA_DIR / "recordings" # one folder per transcript: its audio and exports
 DB_PATH = DATA_DIR / "voicecraft.db"
 # Credentials the user typed in (the Hugging Face token for gated downloads).
 # Deliberately not in ALL_DIRS: nothing lists, serves or cleans this folder.
@@ -66,12 +67,14 @@ SECRETS_DIR = DATA_DIR / "secrets"
 
 ALL_DIRS = (
     SAMPLES_DIR, VOICES_DIR, GENERATIONS_DIR, ASSETS_DIR, EDITS_DIR, TMP_DIR,
-    PEAKS_DIR,
+    PEAKS_DIR, RECORDINGS_DIR,
 )
 
 # Any path we hand back to the client must live under one of these roots.
 # `voices/` is deliberately excluded: those are tensors, not playable audio.
-SAFE_ROOTS = (SAMPLES_DIR, GENERATIONS_DIR, ASSETS_DIR, EDITS_DIR, TMP_DIR)
+SAFE_ROOTS = (
+    SAMPLES_DIR, GENERATIONS_DIR, ASSETS_DIR, EDITS_DIR, TMP_DIR, RECORDINGS_DIR,
+)
 
 FFMPEG = os.environ.get("VOICECRAFT_FFMPEG") or shutil.which("ffmpeg") or "ffmpeg"
 FFPROBE = os.environ.get("VOICECRAFT_FFPROBE") or shutil.which("ffprobe") or "ffprobe"
@@ -114,6 +117,14 @@ def save_settings(values: dict[str, Any]) -> dict[str, Any]:
         )
         _settings_cache = current
         return dict(current)
+
+
+def preference(name: str, default: Any = None) -> Any:
+    """One value of the saved preferences (the Settings page's defaults)."""
+    preferences = load_settings().get("preferences")
+    if isinstance(preferences, dict):
+        return preferences.get(name, default)
+    return default
 
 
 def clear_setting(key: str) -> dict[str, Any]:

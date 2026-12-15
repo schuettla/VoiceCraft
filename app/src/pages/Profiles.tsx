@@ -31,7 +31,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { Check, Loader2, Pause, Play, Plus, RefreshCw, Search, Upload, Users, Volume2 } from "lucide-react";
+import { Captions, Check, Loader2, Pause, Play, Plus, RefreshCw, Search, Upload, Users, Volume2 } from "lucide-react";
 import { SpinnerIcon, TrashIcon } from "../components/icons";
 
 const DEFAULT_KITTEN_VOICE = "Bruno";
@@ -53,7 +53,22 @@ function inFlight(profile: Profile): boolean {
   return profile.voice_status === "pending" || profile.voice_status === "preparing";
 }
 
-export function ProfilesPage({ health }: { health: Health | null }) {
+/** A voice a transcript offers to make: its clip and what is said in it. */
+export type VoiceDraft = { sample: File; text: string; language: string | null };
+
+const SNIPPET_POLL_MS = 1000;
+
+export function ProfilesPage({
+  health,
+  draft,
+  onDraftUsed,
+}: {
+  health: Health | null;
+  /** Set by Transcribe ("make a voice"); the form opens with it filled in. */
+  draft?: VoiceDraft | null;
+  /** Called once the draft has been applied, so it isn't applied twice. */
+  onDraftUsed?: () => void;
+}) {
   const t = useT();
   const toast = useToast();
   const confirm = useConfirm();
@@ -76,6 +91,17 @@ export function ProfilesPage({ health }: { health: Health | null }) {
   const [sampleText, setSampleText] = useState("");
   const [sample, setSample] = useState<File | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Reading the sample's words runs on the backend and may wait behind other jobs.
+  const [reading, setReading] = useState(false);
+  const alive = useRef(true);
+  const currentSample = useRef<File | null>(null);
+  currentSample.current = sample;
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const usesPreset = engine === "kokoro" || (engine === "kitten" && kittenMode === "preset");
   // Each engine has its own voice list, so a stale choice (Kokoro's af_heart
@@ -92,6 +118,20 @@ export function ProfilesPage({ health }: { health: Health | null }) {
     if (!query) return voices;
     return voices.filter((voice) => voice.toLowerCase().includes(query));
   }, [voices, presetSearch]);
+
+  useEffect(() => {
+    if (!draft) return;
+    // Only a clone has a sample: a preset-only engine would hide the form.
+    setEngine((current) => ((current ?? preferences.default_engine) === "kokoro" ? "qwen" : current));
+    setKittenMode("clone");
+    if (draft.language && (SPEECH_LANGUAGES as readonly string[]).includes(draft.language)) {
+      setLanguage(draft.language);
+    }
+    setSample(draft.sample);
+    setSampleText(draft.text);
+    setCreating(true);
+    onDraftUsed?.();
+  }, [draft, onDraftUsed, preferences.default_engine]);
 
   const refresh = useCallback(async () => {
     try {
@@ -167,6 +207,28 @@ export function ProfilesPage({ health }: { health: Health | null }) {
       toast((error as Error).message, "error");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Write what is said in the sample into the transcript field. */
+  async function readSample() {
+    if (!sample) return;
+    setReading(true);
+    try {
+      let job = await api.startSnippet(sample);
+      while (alive.current && (job.status === "queued" || job.status === "processing")) {
+        await new Promise((resolve) => window.setTimeout(resolve, SNIPPET_POLL_MS));
+        job = await api.snippet(job.id);
+      }
+      if (!alive.current) return;
+      if (job.status === "failed") throw new ApiError(job.error ?? "", 500);
+      if (currentSample.current !== sample) return; // another clip was chosen meanwhile
+      if (job.text) setSampleText(job.text);
+      else toast(t("profiles.transcript.fill.none"), "info");
+    } catch (error) {
+      if (alive.current) toast((error as Error).message, "error");
+    } finally {
+      if (alive.current) setReading(false);
     }
   }
 
@@ -393,6 +455,20 @@ export function ProfilesPage({ health }: { health: Health | null }) {
                 <Field
                   label={
                     engine === "kitten" ? t("profiles.transcript") : t("profiles.transcript.optional")
+                  }
+                  right={
+                    sample && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        disabled={reading}
+                        onClick={() => void readSample()}
+                      >
+                        {reading ? <Loader2 className="size-3 animate-spin" /> : <Captions className="size-3" />}
+                        {reading ? t("profiles.transcript.fill.busy") : t("profiles.transcript.fill")}
+                      </Button>
+                    )
                   }
                   hint={
                     engine === "kitten"

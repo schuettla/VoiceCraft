@@ -159,6 +159,8 @@ export default defineMessages({
   "details.length": { en: "Length", de: "Länge", es: "Duración", fr: "Durée", it: "Durata" },
   "details.format": { en: "Format", de: "Format", es: "Formato", fr: "Format", it: "Formato" },
   "details.device": { en: "Device", de: "Gerät", es: "Dispositivo", fr: "Appareil", it: "Dispositivo" },
+  "details.enhanced": { en: "Enhanced", de: "Verbessert", es: "Mejorado", fr: "Amélioré", it: "Migliorato" },
+  "details.enhanced.yes": { en: "Yes, 48 kHz", de: "Ja, 48 kHz", es: "Sí, 48 kHz", fr: "Oui, 48 kHz", it: "Sì, 48 kHz" },
   "details.created": { en: "Created", de: "Erstellt", es: "Creado", fr: "Créé", it: "Creato" },
   "param.seed": { en: "Seed", de: "Seed", es: "Semilla", fr: "Graine", it: "Seed" },
   "param.steps": { en: "Steps", de: "Schritte", es: "Pasos", fr: "Étapes", it: "Passaggi" },

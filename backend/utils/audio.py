@@ -204,6 +204,43 @@ def convert(src: str | Path, dst: str | Path) -> Path:
     return dst
 
 
+def decode_mono(path: str | Path, sample_rate: int) -> bytes:
+    """The sound of any audio or video file as mono 32-bit float samples."""
+    return _run_bytes(
+        [
+            config.FFMPEG, "-v", "error", "-i", str(path),
+            "-vn", "-ac", "1", "-ar", str(sample_rate), "-f", "f32le", "-",
+        ]
+    )
+
+
+def pcm_to_flac(src: str | Path, dst: str | Path, sample_rate: int) -> Path:
+    """Raw mono 16-bit samples, as the desktop shell records them, as FLAC."""
+    _run(
+        [
+            config.FFMPEG, "-y", "-v", "error",
+            "-f", "s16le", "-ar", str(sample_rate), "-ac", "1", "-i", str(src),
+            str(dst),
+        ]
+    )
+    return Path(dst)
+
+
+def extract_audio(src: str | Path, dst: str | Path) -> Path:
+    """The sound track of a video (or any media ffmpeg reads) as an audio file."""
+    dst = Path(dst)
+    _run(
+        [
+            config.FFMPEG, "-y",
+            "-i", str(src),
+            "-vn",
+            *encoder_args(dst.suffix.lstrip(".")),
+            str(dst),
+        ]
+    )
+    return dst
+
+
 def concat(
     sources: list[str | Path],
     dst: str | Path,

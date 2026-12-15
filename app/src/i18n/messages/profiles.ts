@@ -213,6 +213,21 @@ export default defineMessages({
   },
   "profiles.transcript.placeholder.kitten": { en: "What the sample says", de: "Was die Probe sagt", es: "Lo que dice la muestra", fr: "Ce que dit l'échantillon", it: "Cosa dice il campione" },
   "profiles.transcript.placeholder": { en: "Optional", de: "Optional", es: "Opcional", fr: "Facultatif", it: "Facoltativo" },
+  "profiles.transcript.fill": {
+    en: "Fill in from the sample",
+    de: "Aus der Probe ausfüllen",
+    es: "Rellenar desde la muestra",
+    fr: "Remplir depuis l'échantillon",
+    it: "Compila dal campione",
+  },
+  "profiles.transcript.fill.busy": { en: "Listening…", de: "Hört zu …", es: "Escuchando…", fr: "Écoute…", it: "Ascolto…" },
+  "profiles.transcript.fill.none": {
+    en: "No speech was found in the sample.",
+    de: "In der Probe wurde keine Sprache gefunden.",
+    es: "No se encontró voz en la muestra.",
+    fr: "Aucune parole trouvée dans l'échantillon.",
+    it: "Nessun parlato trovato nel campione.",
+  },
   "profiles.cloneNotice": {
     en: "Creating the profile clones the voice: the sample is run through the model once and the resulting voice print is saved, so every later generation reuses it.",
     de: "Beim Erstellen des Profils wird die Stimme geklont: Die Probe läuft einmal durch das Modell und der entstandene Stimmabdruck wird gespeichert, sodass jede spätere Generierung ihn wiederverwendet.",

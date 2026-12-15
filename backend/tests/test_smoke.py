@@ -66,14 +66,15 @@ def main() -> int:
     with TestClient(create_app()) as client:
         print("health")
         health = client.get("/api/health").json()
-        check("responds", health["version"] == "0.1.0")
+        check("responds", health["version"] == "0.1.1")
         check("ffmpeg detected", health["ffmpeg"] is True, str(health))
         check("speech and audio engines listed",
               {e["name"] for e in health["engines"]}
-              == {"qwen", "kokoro", "kitten", "acestep", "moss_sfx", "sa3_music", "sa3_sfx"})
-        check("only the music / SFX engines are optional",
+              == {"qwen", "kokoro", "kitten", "acestep", "moss_sfx", "sa3_music", "sa3_sfx",
+                  "whisper", "parakeet"})
+        check("only the on-demand engines are optional",
               {e["name"] for e in health["engines"] if e["optional"]}
-              == {"acestep", "moss_sfx", "sa3_music", "sa3_sfx"})
+              == {"acestep", "moss_sfx", "sa3_music", "sa3_sfx", "whisper", "parakeet"})
 
         print("profiles")
         voices = client.get("/api/profiles/voices").json()
@@ -191,14 +192,15 @@ def main() -> int:
         check("music and sfx entries listed",
               {"acestep-1.5-turbo", "acestep-1.5-sft", "acestep-1.5-xl-turbo", "moss-sfx-v2"} <= ids, str(ids))
         check("the page has a section per kind",
-              [c["id"] for c in catalog["categories"]] == ["speech", "music", "sfx"])
+              [c["id"] for c in catalog["categories"]] == ["speech", "music", "sfx", "enhance", "transcribe"])
         check("audio entries are marked as on-demand engines",
               all(m["optional_engine"] for m in catalog["models"] if m["category"] in ("music", "sfx")))
         check("storage location reported", bool(catalog["models_dir"]))
         check(
             "one active checkpoint per engine",
             sorted(m["engine"] for m in catalog["models"] if m["active"])
-            == ["acestep", "kitten", "kokoro", "moss_sfx", "qwen", "sa3_music", "sa3_sfx"],
+            == ["acestep", "kitten", "kokoro", "lavasr", "moss_sfx", "parakeet", "qwen",
+                "sa3_music", "sa3_sfx", "whisper"],
         )
 
         response = client.post("/api/models/qwen3-tts-1.7b/select")
@@ -364,7 +366,7 @@ def main() -> int:
         check(
             "every managed directory listed",
             {d["key"] for d in settings["directories"]}
-            == {"samples", "voices", "generations", "assets", "edits", "tmp", "peaks"},
+            == {"samples", "voices", "generations", "assets", "edits", "tmp", "peaks", "recordings"},
         )
         check("ffmpeg reported present", settings["ffmpeg"]["available"] is True)
         preferences = {**settings["preferences"], "default_output_format": "flac"}

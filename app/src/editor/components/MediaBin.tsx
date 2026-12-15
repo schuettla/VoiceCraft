@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Captions } from "lucide-react";
+import { api } from "../../lib/api";
 import { formatDuration } from "../../lib/format";
 import { useToast } from "../../components/Toaster";
 import { TrackRow } from "../../components/TrackRow";
@@ -17,7 +19,7 @@ type Filter = "all" | "voices" | "music" | "sfx" | "io" | "clips" | "outputs";
 
 /** The left panel: every source in the app, searchable, draggable onto the
  * timeline. Doubles as the intro/outro/clip import point (button + OS drop). */
-export function MediaBin() {
+export function MediaBin({ onOpenTranscript }: { onOpenTranscript: (id: string) => void }) {
   const t = useT();
   const media = useMedia();
   const editor = useEditor();
@@ -25,6 +27,8 @@ export function MediaBin() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [importing, setImporting] = useState(false);
+  // The clip being handed to Transcribe, so a second click can't start it twice.
+  const [transcribing, setTranscribing] = useState<string | null>(null);
 
   const visible = media.clips.filter((c) => {
     if (filter === "voices" && c.kind !== "voice") return false;
@@ -42,6 +46,20 @@ export function MediaBin() {
   function addSelectedTo(clip: MediaClip) {
     if (!firstTrack) return;
     editor.apply(ops.addClip(editor.state.data, firstTrack, clip.ref, 0, clip.duration ?? 0));
+  }
+
+  async function transcribe(clip: MediaClip) {
+    setTranscribing(clip.key);
+    try {
+      const created = await api.createTranscript(
+        clip.ref.generation_id ? { generation_id: clip.ref.generation_id } : { asset_id: clip.ref.asset_id! },
+      );
+      onOpenTranscript(created.id);
+    } catch (error) {
+      toast((error as Error).message, "error");
+    } finally {
+      setTranscribing(null);
+    }
   }
 
   async function onDropFiles(files: FileList | File[]) {
@@ -130,6 +148,14 @@ export function MediaBin() {
                   <>
                     <IconButton label={t("media.addToTimeline")} size="icon-xs" onClick={() => addSelectedTo(clip)}>
                       <PlusIcon className="size-3.5" />
+                    </IconButton>
+                    <IconButton
+                      label={t("transcribe.fromLibrary")}
+                      size="icon-xs"
+                      disabled={transcribing !== null}
+                      onClick={() => void transcribe(clip)}
+                    >
+                      <Captions className="size-3.5" />
                     </IconButton>
                     {clip.assetId && (
                       <IconButton

@@ -254,6 +254,16 @@ export interface Preferences {
   default_kitten_style: KittenStyle;
   /** Minutes idle before loaded models are unloaded; 0 keeps them loaded. */
   idle_unload_minutes: number;
+  /** Whether a transcript keeps its audio (playback, transcribe again). */
+  keep_transcript_audio: boolean;
+  /** Dictating into other applications with a global hotkey (the desktop shell). */
+  dictation_enabled: boolean;
+  /** Modifiers and one main key joined by "+", e.g. "Ctrl+Shift+Space". */
+  dictation_hotkey: string;
+  dictation_mode: "hold" | "toggle";
+  dictation_insert: "type" | "paste";
+  /** Keep each dictation as a transcript. Off by default. */
+  dictation_keep: boolean;
 }
 
 export interface DirectoryInfo {
@@ -314,6 +324,8 @@ export interface Health {
   data_dir: string;
   ffmpeg: boolean;
   engines: EngineStatus[];
+  /** The transcript being worked on, or null. */
+  transcribing: string | null;
 }
 
 // --------------------------------------------------------------------------
@@ -466,4 +478,83 @@ export interface LoudnessReport {
   true_peak_db: number | null;
   loudness_range: number | null;
   threshold_db: number | null;
+}
+
+// --------------------------------------------------------------------------
+// Transcripts
+// --------------------------------------------------------------------------
+
+export type TranscriptStatus =
+  | "recording"
+  | "queued"
+  | "processing"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export type TranscriptFormat = "txt" | "md" | "srt" | "vtt" | "json";
+
+export interface TranscriptSegment {
+  id: number;
+  channel: "me" | "others" | null;
+  start: number;
+  end: number;
+  text: string;
+  /** [start, end, word]; null once the line was edited. */
+  words: [number, number, string][] | null;
+  edited: boolean;
+}
+
+export interface TranscriptSummary {
+  id: string;
+  title: string;
+  source: "file" | "mic" | "system" | "both";
+  status: TranscriptStatus;
+  language: string | null;
+  duration_seconds: number | null;
+  created_at: string;
+  updated_at: string;
+  error: string | null;
+  /** A recording the backend is reading right now. */
+  live: boolean;
+  /** 0..1 while it is being transcribed. */
+  progress: number | null;
+  snippet: string | null;
+}
+
+export interface Transcript extends TranscriptSummary {
+  model_id: string | null;
+  warning: string | null;
+  audio_path: string | null;
+  /** Any line was changed by hand. */
+  edited: boolean;
+  segments: TranscriptSegment[];
+  /** The sentences being spoken, one per channel; they may still change. */
+  partials: { channel: "me" | "others" | null; text: string }[];
+}
+
+/** The text of a short clip, read in the background (Profiles: sample transcript). */
+export interface Snippet {
+  id: string;
+  status: "queued" | "processing" | "completed" | "failed";
+  text: string | null;
+  language: string | null;
+  error: string | null;
+}
+
+export interface TranscriptionEngine {
+  name: string;
+  label: string;
+  installed: boolean;
+  supported: boolean;
+  unsupported_reason: string | null;
+  model_id: string;
+  model_title: string;
+  model_downloaded: boolean;
+  download_estimate_bytes: number;
+  license_name: string;
+  gated: boolean;
+  loaded: boolean;
+  device: string | null;
+  ready: boolean;
 }

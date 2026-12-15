@@ -47,6 +47,27 @@ export const ATTRIBUTIONS: Attribution[] = [
     sourceUrl: "https://huggingface.co/KittenML/kitten-tts-2",
   },
   {
+    name: "LavaSR",
+    role: "role.enhance",
+    license: "Apache 2.0",
+    licenseUrl: APACHE_2,
+    sourceUrl: "https://huggingface.co/YatharthS/LavaSR",
+  },
+  {
+    name: "Whisper large-v3-turbo",
+    role: "role.transcribe",
+    license: "MIT",
+    licenseUrl: "https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    sourceUrl: "https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+  },
+  {
+    name: "Parakeet TDT 0.6B v3 (NVIDIA; ONNX by istupakov)",
+    role: "role.transcribe",
+    license: "CC BY 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+    sourceUrl: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx",
+  },
+  {
     name: "ACE-Step 1.5",
     role: "role.music",
     license: "MIT",

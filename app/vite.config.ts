@@ -11,5 +11,15 @@ export default defineConfig({
   base: "./",
   clearScreen: false,
   server: { port: 5173, strictPort: true },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    // Two pages: the app, and the small dictation indicator window.
+    rollupOptions: {
+      input: {
+        main: path.resolve(__dirname, "index.html"),
+        indicator: path.resolve(__dirname, "indicator.html"),
+      },
+    },
+  },
 });
